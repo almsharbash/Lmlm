@@ -181,6 +181,16 @@ function renderList() {
         <div class="info"><div class="nm">${esc(c.title)}</div><div class="pv">${esc(previewOf(c.last))}</div></div>
         <div class="meta"><span>${timeOf(c.last?.created_at)}</span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
       </div>`).join('') || emptyHtml('💬', 'لا توجد محادثات بعد', 'اضغط ✎ لبدء محادثة مع صديق أضفته');
+  } else if (tab === 'calls') {
+    html = contactList.filter(c => !q || c.name.toLowerCase().includes(q)).map(c => `
+      <div class="row" data-direct="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}">
+        ${avatarHtml(c.name, c.photo)}
+        <div class="info"><div class="nm">${esc(c.name)}</div><div class="pv">#${esc(c.code)}</div></div>
+        <div class="callrow">
+          <button class="cbtn" data-call="audio" data-id="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}" title="مكالمة صوتية">📞</button>
+          <button class="cbtn v" data-call="video" data-id="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}" title="مكالمة فيديو">🎥</button>
+        </div>
+      </div>`).join('') || emptyHtml('📞', 'لا توجد جهات للاتصال', 'أضف صديقاً أولاً من ✎ أو من الإعدادات');
   } else if (tab === 'contacts') {
     html = contactList.filter(c => !q || c.name.toLowerCase().includes(q)).map(c => `
       <div class="row" data-direct="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}">
@@ -229,6 +239,8 @@ function runAction(a) {
 
 /* قائمة الإعدادات والقائمة الرئيسية */
 $('list').onclick = async e => {
+  const cb = e.target.closest('button[data-call]');
+  if (cb) { startCall(cb.dataset.call, { id: cb.dataset.id, name: cb.dataset.name, photo: cb.dataset.photo }); return; }
   if (tab === 'settings') {
     const s = e.target.closest('[data-s]');
     if (s) runAction(s.dataset.s);
@@ -501,10 +513,14 @@ function subscribeCalls() {
 }
 
 function openOut(peerId) {
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     if (outCh) sb.removeChannel(outCh);
     outCh = sb.channel('call-' + peerId);
-    outCh.subscribe(status => { if (status === 'SUBSCRIBED') resolve(); });
+    const timer = setTimeout(() => reject(new Error('timeout')), 10000);
+    outCh.subscribe(status => {
+      if (status === 'SUBSCRIBED') { clearTimeout(timer); resolve(); }
+      else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { clearTimeout(timer); reject(new Error(status)); }
+    });
   });
 }
 
@@ -550,13 +566,16 @@ function showCall(stateText) {
   $('lVideo').srcObject = localStream;
 }
 
-async function startCall(type) {
-  if (pc || !activeChat?.other) return;
-  peer = { id: activeChat.other, name: activeChat.title };
+async function startCall(type, target) {
+  if (pc) return;
+  const t = target || (activeChat?.other ? { id: activeChat.other, name: activeChat.title } : null);
+  if (!t) return;
+  peer = t;
   callType = type;
   try { localStream = await getMedia(type); }
   catch { alert('اسمح للتطبيق باستخدام الميكروفون' + (type === 'video' ? ' والكاميرا' : '') + ' من إعدادات المتصفح'); return; }
-  await openOut(peer.id);
+  try { await openOut(peer.id); }
+  catch { alert('تعذّر الاتصال بخدمة المكالمات. تحقق من الإنترنت ثم أعد المحاولة'); endCall(false); return; }
   createPc();
   localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
   const offer = await pc.createOffer();
@@ -613,7 +632,8 @@ async function acceptCall() {
     pendingOffer = null;
     return;
   }
-  await openOut(p.from);
+  try { await openOut(p.from); }
+  catch { alert('تعذّر الاتصال بخدمة المكالمات'); quickSend(p.from, { kind: 'decline' }); pendingOffer = null; return; }
   createPc();
   localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
   await pc.setRemoteDescription(p.sdp);

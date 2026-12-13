@@ -149,6 +149,10 @@ img{display:block}
 .cbtns .end{background:#d32f2f}
 .cbtns .accept{background:#2e7d32}
 .cbtns .off{background:#fff;color:#111}
+.bottomnav span{font-size:11px}
+.cbtn{width:42px;height:42px;border-radius:50%;background:#0a2a66;color:#fff;font-size:18px;flex:none}
+.cbtn.v{background:#1f6feb}
+.callrow{display:flex;gap:8px;flex:none}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -202,7 +206,8 @@ img{display:block}
 
       <nav class="bottomnav">
         <button class="on" data-tab="chats"><i>💬</i><span>المحادثات</span><b class="dot" id="unreadDot" hidden></b></button>
-        <button data-tab="contacts"><i>👥</i><span>جهات الاتصال</span></button>
+        <button data-tab="calls"><i>📞</i><span>المكالمات</span></button>
+        <button data-tab="contacts"><i>👥</i><span>الجهات</span></button>
         <button data-tab="requests"><i>📩</i><span>الطلبات</span><b class="dot" id="reqCnt" hidden></b></button>
         <button data-tab="settings"><i>⚙️</i><span>الإعدادات</span></button>
       </nav>

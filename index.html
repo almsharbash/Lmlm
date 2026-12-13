@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a2a66">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>LMLM</title>
+<style>
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:system-ui,Tahoma,"Segoe UI",sans-serif;background:#dfe7f2;color:#111;overflow:hidden}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+input{font:inherit;outline:none}
+
+/* شاشة الدخول */
+#auth{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:linear-gradient(160deg,#0a2a66,#1a4fa8)}
+.card{background:#fff;width:min(92vw,400px);border-radius:18px;padding:24px;box-shadow:0 10px 40px #0005;text-align:center}
+.card img.logo{width:84px;height:84px;border-radius:20px;box-shadow:0 4px 14px #0a2a6655}
+.card h2{margin:10px 0 18px;color:#0a2a66}
+.card input{display:block;width:100%;padding:12px 14px;margin:6px 0;border:1px solid #cfd8e6;border-radius:12px;font-size:15px}
+.btn{display:block;width:100%;padding:12px;border-radius:12px;background:#0a2a66;color:#fff;font-weight:600;margin-top:8px}
+.btn.ghost{background:#eef3fb;color:#0a2a66}
+.link{color:#1a4fa8;font-weight:600;margin-top:12px}
+.err{color:#d33;min-height:1.3em;font-size:14px;margin:6px 0 0}
+
+/* الشاشة الرئيسية */
+.wrap{display:flex;height:100vh;height:100dvh}
+.side{width:360px;max-width:100%;background:#fff;display:flex;flex-direction:column;position:relative;border-inline-end:1px solid #d5dde8}
+.topbar{background:#0a2a66;color:#fff;height:58px;display:flex;align-items:center;gap:10px;padding:0 12px;flex:none}
+.topbar .title{flex:1;font-weight:700;font-size:18px}
+.topbar .ib{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none}
+.topbar .ib:hover{background:#ffffff1f}
+.install{display:flex;align-items:center;gap:6px;background:#1f6feb;color:#fff;border-radius:20px;padding:6px 10px;font-size:13px;font-weight:600}
+.install img{width:20px;height:20px;border-radius:5px}
+.search{padding:8px 10px;background:#fff;flex:none}
+.search input{width:100%;border:0;background:#eef2f7;border-radius:22px;padding:9px 14px;font-size:14px}
+.tabs{display:flex;flex:none;border-bottom:1px solid #e5ebf3}
+.tabs button{flex:1;padding:12px 4px;color:#667;font-weight:600;font-size:14px;border-bottom:3px solid transparent;display:flex;align-items:center;justify-content:center;gap:4px}
+.tabs button.on{color:#0a2a66;border-bottom-color:#0a2a66}
+.cnt{background:#1f6feb;color:#fff;border-radius:99px;padding:0 6px;font-size:11px}
+.list{flex:1;overflow:auto}
+.row{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;border-bottom:1px solid #f0f3f7}
+.row:hover,.row.on{background:#f2f6fc}
+.row .info{flex:1;min-width:0}
+.row .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .pv{color:#6b7689;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.row .meta{display:flex;flex-direction:column;align-items:flex-end;gap:5px;font-size:12px;color:#8a94a6;flex:none}
+.badge{background:#1f6feb;color:#fff;border-radius:99px;min-width:20px;text-align:center;padding:1px 6px;font-size:12px;font-weight:600}
+.mini{padding:6px 10px;border-radius:14px;background:#0a2a66;color:#fff;font-size:13px}
+.mini.gray{background:#8a94a6}
+.empty2{text-align:center;color:#6b7689;padding:40px 20px;display:flex;flex-direction:column;gap:6px}
+.av{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex:none;overflow:hidden;font-size:18px;background-size:cover}
+.av.small{width:38px;height:38px;font-size:15px}
+.av img{width:100%;height:100%;object-fit:cover}
+.fab{position:absolute;bottom:18px;inset-inline-end:18px;width:56px;height:56px;border-radius:50%;background:#1f6feb;color:#fff;font-size:28px;box-shadow:0 4px 12px #0004;display:flex;align-items:center;justify-content:center}
+
+/* المحادثة */
+.main{flex:1;display:flex;flex-direction:column;background:#dfe7f2;min-width:0}
+.empty{flex:1;display:flex;align-items:center;justify-content:center;color:#5b6b85;font-size:16px;flex-direction:column;gap:12px}
+.empty img{width:72px;height:72px;border-radius:18px}
+#chatView{flex:1;display:flex;flex-direction:column;min-height:0}
+.chead{background:#0a2a66;color:#fff;height:58px;display:flex;align-items:center;gap:10px;padding:0 10px;flex:none}
+.chead .who{flex:1;min-width:0}
+.chead .who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chead small{opacity:.8;font-size:12px}
+.back{font-size:26px;width:38px;height:38px;border-radius:50%;flex:none}
+#msgs{flex:1;overflow:auto;padding:14px 12px;display:flex;flex-direction:column;gap:6px;background:linear-gradient(#dfe7f2,#d3e0f0)}
+.m{max-width:72%;padding:7px 10px 4px;border-radius:12px;background:#fff;align-self:flex-start;word-break:break-word;box-shadow:0 1px 1px #0001;font-size:15px;line-height:1.45}
+.m.me{background:#d6e8ff;align-self:flex-end}
+.m small{display:block;text-align:end;color:#7a8698;font-size:11px;margin-top:2px}
+#sendForm{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#eef2f7;flex:none}
+#sendForm input{flex:1;border:0;background:#fff;border-radius:22px;padding:11px 16px;font-size:15px}
+#sendForm button{width:46px;height:46px;border-radius:50%;background:#0a2a66;color:#fff;font-size:18px;flex:none}
+
+/* نوافذ */
+.modal{position:fixed;inset:0;background:#0a1a3a88;display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
+.box{background:#fff;border-radius:16px;padding:18px;width:min(94vw,400px);display:flex;flex-direction:column;gap:8px}
+.box h3{margin:0 0 4px;color:#0a2a66}
+.box input{width:100%;padding:11px 12px;border:1px solid #cfd8e6;border-radius:12px;font-size:15px}
+.bar{display:flex;gap:8px;margin-top:6px}
+.bar button{flex:1;padding:11px;border-radius:12px;background:#0a2a66;color:#fff;font-weight:600}
+.bar button.gray{background:#8a94a6}
+
+@media (max-width:760px){
+  .side{width:100%}
+  .main{display:none}
+  .wrap.chat-open .side{display:none}
+  .wrap.chat-open .main{display:flex;width:100%}
+}
+</style>
+</head>
+<body>
+
+<div id="auth">
+  <div class="card">
+    <img class="logo" src="icon-192.png" alt="LMLM">
+    <h2>LMLM</h2>
+    <form id="loginForm">
+      <input id="lEmail" type="email" placeholder="البريد الإلكتروني" required>
+      <input id="lPass" type="password" placeholder="كلمة المرور" required>
+      <button class="btn">دخول</button>
+    </form>
+    <form id="regForm" hidden>
+      <input id="rName" placeholder="اسمك" required maxlength="40">
+      <input id="rCode" placeholder="رقمك المكوّن من 6 أرقام (مثل 123456)" inputmode="numeric" maxlength="6" required>
+      <input id="rEmail" type="email" placeholder="البريد الإلكتروني" required>
+      <input id="rPass" type="password" placeholder="كلمة المرور (8 أحرف على الأقل)" required minlength="8">
+      <button class="btn">إنشاء الحساب</button>
+    </form>
+    <p class="err" id="authErr"></p>
+    <button class="link" id="toReg">إنشاء حساب جديد</button>
+    <button class="btn ghost" id="btnInstallAuth">تثبيت التطبيق على الجوال</button>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <div class="wrap" id="wrap">
+    <aside class="side">
+      <div class="topbar">
+        <button class="ib" id="meAvBtn" title="الملف الشخصي"></button>
+        <div class="title">LMLM</div>
+        <button class="install" id="btnInstall" title="تثبيت التطبيق"><img src="icon-192.png" alt="">تثبيت</button>
+        <button class="ib" id="btnOut" title="خروج">⏻</button>
+      </div>
+      <div class="search"><input id="search" placeholder="بحث"></div>
+      <nav class="tabs">
+        <button class="on" data-tab="chats">المحادثات</button>
+        <button data-tab="contacts">جهات الاتصال</button>
+        <button data-tab="requests">الطلبات <span class="cnt" id="reqCnt" hidden></span></button>
+      </nav>
+      <div class="list" id="list"></div>
+      <button class="fab" id="fab" title="إضافة صديق">+</button>
+    </aside>
+
+    <section class="main">
+      <div class="empty" id="empty">
+        <img src="icon-192.png" alt="">
+        <span>اختر محادثة للبدء</span>
+      </div>
+      <div id="chatView" hidden>
+        <header class="chead">
+          <button class="ib back" id="btnBack">›</button>
+          <div id="cAv"></div>
+          <div class="who"><b id="cName"></b><small>LMLM</small></div>
+        </header>
+        <div id="msgs"></div>
+        <form id="sendForm">
+          <input id="msgInput" placeholder="اكتب رسالة" autocomplete="off">
+          <button>➤</button>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="modal" id="findModal" hidden>
+  <div class="box">
+    <h3>إضافة صديق</h3>
+    <input id="findCode" placeholder="رقم الصديق (6 أرقام) أو بريده">
+    <div id="findRes"></div>
+    <div class="bar"><button class="gray" id="findClose">إغلاق</button><button id="btnFind">بحث</button></div>
+  </div>
+</div>
+
+<div class="modal" id="profileModal" hidden>
+  <div class="box">
+    <h3>الملف الشخصي</h3>
+    <div id="pCode" style="color:#667;font-size:14px"></div>
+    <input id="pName" placeholder="الاسم" maxlength="40">
+    <input id="pBio" placeholder="نبذة" maxlength="160">
+    <input id="pCity" placeholder="المدينة" maxlength="40">
+    <input id="pLink" placeholder="رابط" maxlength="200">
+    <label style="font-size:14px;color:#667">الصورة الشخصية</label>
+    <input id="pPhoto" type="file" accept="image/*">
+    <div class="bar"><button class="gray" id="pClose">إغلاق</button><button id="pSave">حفظ</button></div>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

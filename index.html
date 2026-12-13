@@ -127,6 +127,14 @@ img{display:block}
 .info-head{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
 .info-line{color:#445;font-size:14px}
 
+.tick{margin-inline-start:4px;color:#7a8698}
+.tick.read{color:#1f6feb}
+.m audio{width:230px;max-width:100%;height:40px;margin-top:2px}
+.mic{width:44px;height:44px;border-radius:50%;background:#fff;color:#0a2a66;font-size:20px;flex:none;box-shadow:0 1px 2px #0002}
+.mic.rec{background:#c62828;color:#fff;animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.55}}
+#recBar{display:flex;align-items:center;gap:10px;background:#fdecea;color:#b71c1c;padding:8px 12px;font-size:14px;flex:none}
+#recBar button{margin-inline-start:auto;background:#b71c1c;color:#fff;border-radius:14px;padding:6px 12px}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -206,8 +214,10 @@ img{display:block}
         </header>
         <div class="csearch" id="csearchBar" hidden><input id="cq" placeholder="بحث في المحادثة"></div>
         <div id="msgs"></div>
+        <div id="recBar" hidden>● جارٍ التسجيل <b id="recTime">0:00</b><button type="button" id="recCancel">إلغاء</button></div>
         <form id="sendForm">
           <input id="msgInput" placeholder="اكتب رسالة" autocomplete="off">
+          <button type="button" id="micBtn" class="mic" title="رسالة صوتية">🎙</button>
           <button id="sendBtn">➤</button>
         </form>
       </div>

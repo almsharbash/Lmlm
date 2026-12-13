@@ -18,14 +18,15 @@ const dayLabel = iso => {
   if (d.toDateString() === y.toDateString()) return 'أمس';
   return d.toLocaleDateString('ar', { day: 'numeric', month: 'long', year: 'numeric' });
 };
-const previewOf = m => !m ? 'ابدأ المحادثة' : (m.sender_id === me?.id ? 'أنت: ' : '') + (m.body || '');
+const previewOf = m => !m ? 'ابدأ المحادثة' : (m.sender_id === me?.id ? 'أنت: ' : '') + (m.kind === 'voice' ? '🎙 رسالة صوتية' : (m.body || ''));
 const emptyHtml = (icon, t, s) => `<div class="empty2"><div class="big">${icon}</div><b>${esc(t)}</b><span>${esc(s)}</span></div>`;
 
 let me = null, tab = 'chats', activeChat = null;
 let chatList = [], contactList = [], requestList = [];
-let msgSub = null, reqSub = null, lastDay = '', sheetId = null, pressTimer = null;
+let msgSub = null, reqSub = null, readsSub = null, lastDay = '', sheetId = null, pressTimer = null;
 const seen = new Set();
 const msgById = new Map();
+let readMap = {};
 let deferredPrompt = null;
 
 /* ---------- الدخول والتسجيل ---------- */
@@ -284,6 +285,9 @@ async function openChat(id, title, photo, info = {}) {
     .order('created_at', { ascending: true }).limit(300);
   (data || []).forEach(appendMsg);
   scrollDown();
+  await loadReads(id);
+  updateTicks();
+  await markRead();
   await loadChats();
   renderList();
 }
@@ -305,7 +309,10 @@ function appendMsg(m) {
   div.className = 'm ' + (mine ? 'me' : 'them');
   div.dataset.id = m.id;
   div.dataset.body = m.body || '';
-  div.innerHTML = `${esc(m.body)}<small>${timeOf(m.created_at)}${mine ? ' <span class="tick">✓✓</span>' : ''}</small>`;
+  const content = m.kind === 'voice' && m.media_url
+    ? `<audio controls preload="metadata" src="${esc(m.media_url)}"></audio>`
+    : esc(m.body);
+  div.innerHTML = `${content}<small>${timeOf(m.created_at)}${mine ? ` <span class="tick" data-tick="${m.id}">✓</span>` : ''}</small>`;
   $('msgs').appendChild(div);
 }
 
@@ -390,9 +397,94 @@ $('sendForm').onsubmit = async e => {
   if (error) return alert('تعذّر الإرسال: ' + errText(error));
   appendMsg(data);
   scrollDown();
+  updateTicks();
   await loadChats();
   renderList();
 };
+
+/* ---------- حالة القراءة ---------- */
+async function loadReads(chatId) {
+  const { data } = await sb.from('chat_reads').select('user_id, last_read_at').eq('chat_id', chatId);
+  readMap = {};
+  (data || []).forEach(r => { readMap[r.user_id] = Date.parse(r.last_read_at); });
+}
+
+async function markRead() {
+  if (!activeChat) return;
+  localStorage.setItem('lr:' + activeChat.id, String(Date.now()));
+  await sb.from('chat_reads').upsert(
+    { chat_id: activeChat.id, user_id: me.id, last_read_at: new Date().toISOString() },
+    { onConflict: 'chat_id,user_id' });
+}
+
+function updateTicks() {
+  const other = activeChat?.other;
+  if (!other) return;
+  const readAt = readMap[other] || 0;
+  document.querySelectorAll('#msgs .tick[data-tick]').forEach(t => {
+    const m = msgById.get(t.dataset.tick);
+    const read = !!m && Date.parse(m.created_at) <= readAt;
+    t.textContent = read ? '✓✓' : '✓';
+    t.classList.toggle('read', read);
+  });
+}
+
+/* ---------- الرسائل الصوتية ---------- */
+let recorder = null, recChunks = [], recStart = 0, recTimer = null, recCancelled = false;
+const fmtDur = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+async function toggleRecord() {
+  if (recorder) { recorder.stop(); return; }
+  if (!activeChat) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { alert('التسجيل الصوتي غير مدعوم في هذا المتصفح'); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { alert('اسمح للتطبيق باستخدام الميكروفون من إعدادات المتصفح'); return; }
+  const type = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
+    : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+  recorder = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
+  recChunks = [];
+  recCancelled = false;
+  recorder.ondataavailable = e => { if (e.data.size) recChunks.push(e.data); };
+  recorder.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    const blobType = recorder.mimeType || 'audio/webm';
+    const dur = Date.now() - recStart;
+    const cancelled = recCancelled;
+    recorder = null;
+    clearInterval(recTimer);
+    $('recBar').hidden = true;
+    $('micBtn').classList.remove('rec');
+    if (cancelled || !recChunks.length || dur < 600) return;
+    await sendVoice(new Blob(recChunks, { type: blobType }), blobType);
+  };
+  recStart = Date.now();
+  recorder.start();
+  $('micBtn').classList.add('rec');
+  $('recBar').hidden = false;
+  $('recTime').textContent = '0:00';
+  recTimer = setInterval(() => { $('recTime').textContent = fmtDur(Date.now() - recStart); }, 500);
+}
+
+async function sendVoice(blob, type) {
+  const ext = type.includes('mp4') ? 'm4a' : 'webm';
+  const path = `${me.id}/voice-${Date.now()}.${ext}`;
+  const { error: ue } = await sb.storage.from('media').upload(path, blob, { contentType: type.split(';')[0] });
+  if (ue) { alert('تعذّر رفع الرسالة الصوتية: ' + errText(ue)); return; }
+  const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+  const { data, error } = await sb.from('messages').insert({
+    chat_id: activeChat.id, sender_id: me.id, kind: 'voice', media_url: url,
+  }).select().single();
+  if (error) { alert('تعذّر الإرسال: ' + errText(error)); return; }
+  appendMsg(data);
+  scrollDown();
+  updateTicks();
+  await loadChats();
+  renderList();
+}
+
+$('micBtn').onclick = toggleRecord;
+$('recCancel').onclick = () => { recCancelled = true; if (recorder) recorder.stop(); };
 
 /* ---------- إضافة صديق ---------- */
 function openFind() {
@@ -464,13 +556,21 @@ function subscribe() {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => {
       const m = p.new;
       if (activeChat && m.chat_id === activeChat.id) {
-        localStorage.setItem('lr:' + m.chat_id, String(Date.now()));
         appendMsg(m);
         scrollDown();
+        markRead();
+        updateTicks();
       }
       loadChats().then(renderList);
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_members', filter: `user_id=eq.${me.id}` }, () => refresh())
+    .subscribe();
+
+  if (readsSub) sb.removeChannel(readsSub);
+  readsSub = sb.channel('lmlm-reads')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_reads' }, () => {
+      if (activeChat) loadReads(activeChat.id).then(updateTicks);
+    })
     .subscribe();
 
   reqSub = sb.channel('lmlm-req')

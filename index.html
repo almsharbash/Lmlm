@@ -135,6 +135,20 @@ img{display:block}
 @keyframes pulse{50%{opacity:.55}}
 #recBar{display:flex;align-items:center;gap:10px;background:#fdecea;color:#b71c1c;padding:8px 12px;font-size:14px;flex:none}
 #recBar button{margin-inline-start:auto;background:#b71c1c;color:#fff;border-radius:14px;padding:6px 12px}
+#installBanner{position:fixed;top:0;inset-inline:0;z-index:30;background:#0a2a66;color:#fff;display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:14px;box-shadow:0 2px 8px #0004}
+#installBanner span{flex:1}
+#installBanner button{background:#1f6feb;color:#fff;border-radius:14px;padding:6px 12px;font-weight:600}
+#installBanner #installBannerX{background:none;font-size:18px;padding:2px 6px}
+#callScreen,#incoming{position:fixed;inset:0;z-index:40;background:linear-gradient(#0a2a66,#081f4d);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:56px 20px 44px}
+#rVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#lVideo{position:absolute;top:70px;inset-inline-end:12px;width:110px;height:150px;object-fit:cover;border-radius:12px;border:2px solid #fff;background:#000;z-index:2}
+.cinfo{position:relative;z-index:3;text-align:center;font-size:21px;font-weight:700;text-shadow:0 1px 4px #0008}
+.cinfo div+div{font-size:14px;opacity:.9;margin-top:6px;font-weight:400}
+.cbtns{position:relative;z-index:3;display:flex;gap:26px}
+.cbtns button{width:66px;height:66px;border-radius:50%;background:#ffffff2e;color:#fff;font-size:24px}
+.cbtns .end{background:#d32f2f}
+.cbtns .accept{background:#2e7d32}
+.cbtns .off{background:#fff;color:#111}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -210,6 +224,8 @@ img{display:block}
             <div id="cAv"></div>
             <div style="min-width:0"><b id="cName"></b><small id="cSub">اضغط لعرض المعلومات</small></div>
           </div>
+          <button class="ib" id="btnCallA" title="مكالمة صوتية">📞</button>
+          <button class="ib" id="btnCallV" title="مكالمة فيديو">🎥</button>
           <button class="ib" id="btnChatSearch" title="بحث">🔍</button>
         </header>
         <div class="csearch" id="csearchBar" hidden><input id="cq" placeholder="بحث في المحادثة"></div>
@@ -265,6 +281,31 @@ img{display:block}
     <button id="shDelete" class="danger">حذف الرسالة</button>
     <hr>
     <button id="shCancel">إلغاء</button>
+  </div>
+</div>
+
+<div id="installBanner" hidden>
+  <span>ثبّت LMLM لتجربة كاملة بدون شريط المتصفح</span>
+  <button id="installBannerBtn">تثبيت</button>
+  <button id="installBannerX">✕</button>
+</div>
+
+<div id="callScreen" hidden>
+  <video id="rVideo" autoplay playsinline></video>
+  <video id="lVideo" autoplay playsinline muted></video>
+  <div class="cinfo"><div id="cPeer"></div><div id="cState"></div></div>
+  <div class="cbtns">
+    <button id="cMute" title="كتم">🎤</button>
+    <button id="cCam" title="الكاميرا">📷</button>
+    <button id="cEnd" class="end" title="إنهاء">📵</button>
+  </div>
+</div>
+
+<div id="incoming" hidden>
+  <div class="cinfo"><div id="iPeer"></div><div id="iType"></div></div>
+  <div class="cbtns">
+    <button id="iDecline" class="end" title="رفض">📵</button>
+    <button id="iAccept" class="accept" title="قبول">📞</button>
   </div>
 </div>
 

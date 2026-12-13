@@ -74,6 +74,7 @@ $('regForm').onsubmit = async e => {
 async function logout() {
   if (msgSub) sb.removeChannel(msgSub);
   if (reqSub) sb.removeChannel(reqSub);
+  if (callCh) sb.removeChannel(callCh);
   await sb.auth.signOut({ scope: 'local' });
   location.reload();
 }
@@ -90,6 +91,7 @@ async function start() {
   $('app').hidden = false;
   await refresh();
   subscribe();
+  if (!isInstalled() && !localStorage.getItem('bannerOff')) $('installBanner').hidden = false;
 }
 function showAuth() { $('auth').hidden = false; $('app').hidden = true; }
 
@@ -486,6 +488,185 @@ async function sendVoice(blob, type) {
 $('micBtn').onclick = toggleRecord;
 $('recCancel').onclick = () => { recCancelled = true; if (recorder) recorder.stop(); };
 
+/* ---------- المكالمات الصوتية والمرئية ---------- */
+const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
+let callCh = null, outCh = null, pc = null, localStream = null, peer = null, callType = 'audio';
+let pendingOffer = null, pendingIce = [], remoteSet = false, ringTimer = null, callTimer = null, callStartAt = 0;
+
+function subscribeCalls() {
+  if (callCh) sb.removeChannel(callCh);
+  callCh = sb.channel('call-' + me.id)
+    .on('broadcast', { event: 'sig' }, ({ payload }) => onSignal(payload))
+    .subscribe();
+}
+
+function openOut(peerId) {
+  return new Promise(resolve => {
+    if (outCh) sb.removeChannel(outCh);
+    outCh = sb.channel('call-' + peerId);
+    outCh.subscribe(status => { if (status === 'SUBSCRIBED') resolve(); });
+  });
+}
+
+const sendSig = payload => outCh?.send({ type: 'broadcast', event: 'sig', payload: { ...payload, from: me.id, fromName: me.name } });
+
+async function quickSend(peerId, payload) {
+  const ch = sb.channel('call-' + peerId);
+  await new Promise(r => ch.subscribe(s => { if (s === 'SUBSCRIBED') r(); }));
+  await ch.send({ type: 'broadcast', event: 'sig', payload: { ...payload, from: me.id, fromName: me.name } });
+  sb.removeChannel(ch);
+}
+
+async function getMedia(type) {
+  return navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' ? { facingMode: 'user' } : false });
+}
+
+function createPc() {
+  pc = new RTCPeerConnection(ICE);
+  pc.onicecandidate = e => { if (e.candidate) sendSig({ kind: 'ice', candidate: e.candidate }); };
+  pc.ontrack = e => { $('rVideo').srcObject = e.streams[0]; };
+  pc.onconnectionstatechange = () => {
+    if (!pc) return;
+    if (pc.connectionState === 'connected') {
+      if (!callStartAt) { callStartAt = Date.now(); callTimer = setInterval(tickCall, 1000); }
+      $('cState').textContent = 'متصل';
+    }
+    if (pc.connectionState === 'failed') endCall(false);
+  };
+}
+
+function tickCall() {
+  if (callStartAt) $('cState').textContent = 'متصل · ' + fmtDur(Date.now() - callStartAt);
+}
+
+function showCall(stateText) {
+  $('callScreen').hidden = false;
+  $('cPeer').textContent = peer?.name || '';
+  $('cState').textContent = stateText;
+  const video = callType === 'video';
+  $('rVideo').hidden = !video;
+  $('lVideo').hidden = !video;
+  $('cCam').hidden = !video;
+  $('lVideo').srcObject = localStream;
+}
+
+async function startCall(type) {
+  if (pc || !activeChat?.other) return;
+  peer = { id: activeChat.other, name: activeChat.title };
+  callType = type;
+  try { localStream = await getMedia(type); }
+  catch { alert('اسمح للتطبيق باستخدام الميكروفون' + (type === 'video' ? ' والكاميرا' : '') + ' من إعدادات المتصفح'); return; }
+  await openOut(peer.id);
+  createPc();
+  localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  showCall('جارٍ الاتصال...');
+  sendSig({ kind: 'invite', sdp: offer, callType: type });
+  ringTimer = setTimeout(() => {
+    if (!remoteSet) { alert('لم يرد الطرف الآخر، أو هو غير متصل الآن'); endCall(true); }
+  }, 35000);
+}
+
+async function flushIce() {
+  for (const c of pendingIce) { await pc.addIceCandidate(c).catch(() => {}); }
+  pendingIce = [];
+}
+
+async function onSignal(p) {
+  if (!p || p.from === me.id) return;
+  if (p.kind === 'invite') {
+    if (pc || pendingOffer) { quickSend(p.from, { kind: 'decline' }); return; }
+    pendingOffer = p;
+    peer = { id: p.from, name: p.fromName };
+    callType = p.callType;
+    $('iPeer').textContent = p.fromName;
+    $('iType').textContent = p.callType === 'video' ? 'مكالمة فيديو واردة' : 'مكالمة صوتية واردة';
+    $('incoming').hidden = false;
+    return;
+  }
+  if (p.kind === 'answer' && pc) {
+    await pc.setRemoteDescription(p.sdp);
+    remoteSet = true;
+    clearTimeout(ringTimer);
+    await flushIce();
+    $('cState').textContent = 'يتم الاتصال...';
+    return;
+  }
+  if (p.kind === 'ice') {
+    if (pc && remoteSet) await pc.addIceCandidate(p.candidate).catch(() => {});
+    else pendingIce.push(p.candidate);
+    return;
+  }
+  if (p.kind === 'decline') { alert((peer?.name || 'الطرف الآخر') + ' رفض المكالمة'); endCall(false); return; }
+  if (p.kind === 'end') endCall(false);
+}
+
+async function acceptCall() {
+  const p = pendingOffer;
+  if (!p) return;
+  $('incoming').hidden = true;
+  try { localStream = await getMedia(p.callType); }
+  catch {
+    alert('اسمح للتطبيق باستخدام الميكروفون والكاميرا لقبول المكالمة');
+    quickSend(p.from, { kind: 'decline' });
+    pendingOffer = null;
+    return;
+  }
+  await openOut(p.from);
+  createPc();
+  localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+  await pc.setRemoteDescription(p.sdp);
+  remoteSet = true;
+  await flushIce();
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+  sendSig({ kind: 'answer', sdp: answer });
+  pendingOffer = null;
+  showCall('جارٍ الاتصال...');
+}
+
+function endCall(notify) {
+  if (notify && outCh) sendSig({ kind: 'end' });
+  clearTimeout(ringTimer);
+  clearInterval(callTimer);
+  if (pc) { pc.close(); pc = null; }
+  if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  if (outCh) { const c = outCh; outCh = null; setTimeout(() => sb.removeChannel(c), 400); }
+  $('rVideo').srcObject = null;
+  $('lVideo').srcObject = null;
+  $('callScreen').hidden = true;
+  $('incoming').hidden = true;
+  pendingOffer = null;
+  pendingIce = [];
+  remoteSet = false;
+  callStartAt = 0;
+  peer = null;
+}
+
+$('btnCallA').onclick = () => startCall('audio');
+$('btnCallV').onclick = () => startCall('video');
+$('cEnd').onclick = () => endCall(true);
+$('cMute').onclick = () => {
+  const t = localStream?.getAudioTracks()[0];
+  if (!t) return;
+  t.enabled = !t.enabled;
+  $('cMute').classList.toggle('off', !t.enabled);
+};
+$('cCam').onclick = () => {
+  const t = localStream?.getVideoTracks()[0];
+  if (!t) return;
+  t.enabled = !t.enabled;
+  $('cCam').classList.toggle('off', !t.enabled);
+};
+$('iAccept').onclick = acceptCall;
+$('iDecline').onclick = () => {
+  if (pendingOffer) quickSend(pendingOffer.from, { kind: 'decline' });
+  pendingOffer = null;
+  peer = null;
+  $('incoming').hidden = true;
+};
+
 /* ---------- إضافة صديق ---------- */
 function openFind() {
   $('menu').hidden = true;
@@ -566,6 +747,7 @@ function subscribe() {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_members', filter: `user_id=eq.${me.id}` }, () => refresh())
     .subscribe();
 
+  subscribeCalls();
   if (readsSub) sb.removeChannel(readsSub);
   readsSub = sb.channel('lmlm-reads')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_reads' }, () => {
@@ -584,7 +766,9 @@ const isInstalled = () => matchMedia('(display-mode: standalone)').matches || na
 if (isInstalled()) $('btnInstallAuth').hidden = true;
 
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; });
-window.addEventListener('appinstalled', () => { $('btnInstallAuth').hidden = true; });
+window.addEventListener('appinstalled', () => { $('btnInstallAuth').hidden = true; $('installBanner').hidden = true; });
+$('installBannerBtn').onclick = installApp;
+$('installBannerX').onclick = () => { $('installBanner').hidden = true; localStorage.setItem('bannerOff', '1'); };
 
 async function installApp() {
   $('menu').hidden = true;

@@ -15,9 +15,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SDK_URL = 'https://cdn.jsdelivr.net/npm/appwrite@27.0.0/+esm';
 const PAGE = 50;
 const C = {
-  profiles: 'profiles', priv: 'profile_private', chats: 'chats', members: 'chat_members',
-  messages: 'messages', reacts: 'message_reactions', reads: 'chat_reads',
-  contacts: 'contacts', blocks: 'user_blocks', reports: 'reports',
+  profiles: 'profiles', priv: 'profile_private', chats: '6b1e71db0010c0b3df9f',
+  members: '6b1e75800002cd283a81', messages: '6b1e76f900145dda68a7',
+  reacts: '6b1e7b740002b50b916e', reads: '6b1e7c960019e91f328f',
+  contacts: '6b1e7dab00231c02d9cf', blocks: '6b1e7e840014ea0fc8a0',
+  reports: '6b1e7f3b0031b9323a60',
 };
 
 const $ = (id) => document.getElementById(id);

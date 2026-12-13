@@ -1,18 +1,18 @@
 /* LMLM v5 — Appwrite
  * الواجهة كما هي، والخلفية على Appwrite:
- *   المصادقة: Account | البيانات: Databases | الوسائط: Storage
+ *   المصادقة: Account | البيانات: TablesDB | الوسائط: Storage
  *   الحساب الفوري والبحث بالبريد/الهاتف: Functions | التحديث الفوري: Realtime
  */
 const ENDPOINT = 'https://fra.cloud.appwrite.io/v1';
 const PROJECT = '6b1e075a00211ca7b352';
-const DB = 'lmlm';
+const DB = '6b1e170500175b81bdd8'; // Production TablesDB
 const BUCKET = 'media';
 const FN_CREATE = 'create-instant-account';
 const FN_FIND = 'find-user';
 const RIM = 'lmlm.local';
 const HANDLE_RE = /^[A-Za-z0-9_]{3,20}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const SDK_URL = 'https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm';
+const SDK_URL = 'https://cdn.jsdelivr.net/npm/appwrite@27.0.0/+esm';
 const PAGE = 50;
 const C = {
   profiles: 'profiles', priv: 'profile_private', chats: 'chats', members: 'chat_members',
@@ -22,8 +22,22 @@ const C = {
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
-let Client, Account, Databases, Storage, Functions, ID, Query, Permission, Role;
-let client = null, account = null, db = null, storage = null, fns = null;
+let Client, Account, TablesDB, Storage, Functions, Realtime, ID, Query, Permission, Role;
+let client = null, account = null, db = null, storage = null, fns = null, rtClient = null;
+
+/* واجهة مختصرة فوق TablesDB بالأسماء التي يستخدمها التطبيق */
+function makeDb(t) {
+  return {
+    listDocuments: async (databaseId, tableId, queries) => {
+      const r = await t.listRows({ databaseId, tableId, queries });
+      return { documents: r.rows, total: r.total };
+    },
+    getDocument: (databaseId, tableId, rowId) => t.getRow({ databaseId, tableId, rowId }),
+    createDocument: (databaseId, tableId, rowId, data, permissions) => t.createRow({ databaseId, tableId, rowId, data, permissions }),
+    updateDocument: (databaseId, tableId, rowId, data) => t.updateRow({ databaseId, tableId, rowId, data }),
+    deleteDocument: (databaseId, tableId, rowId) => t.deleteRow({ databaseId, tableId, rowId }),
+  };
+}
 
 /* ================= أدوات عامة ================= */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -133,7 +147,7 @@ const store = {
 /* ================= الحالة ================= */
 let me = null, profile = {}, chats = [], people = {}, msgs = [], active = null, hasMore = false;
 let replyTo = null, editing = null, selId = null, filter = 'all', query = '', chatQ = '';
-let rt = null, rec = null, chunks = [];
+let rec = null, chunks = [];
 let reactMap = {}, readMap = {};
 let outbox = [], flushing = false;
 let contactIds = [], blocked = new Set(), addFound = null;
@@ -212,7 +226,7 @@ async function resync() {
   await flushOutbox();
   await loadChats();
   if (active) await loadMessages();
-  if (!rt) subscribe();
+  if (!unsubRT) subscribe();
 }
 
 /* ================= المصادقة: الواجهة ================= */
@@ -1161,22 +1175,23 @@ async function toggleRec() {
 
 /* ================= اللحظي (Realtime) ================= */
 let unsubRT = null;
-function subscribe() {
+async function subscribe() {
   unsubscribe();
-  const base = `databases.${DB}.collections.`;
-  const channels = [C.messages, C.reacts, C.reads, C.members].map((c) => base + c + '.documents');
+  const base = `tablesdb.${DB}.tables.`;
+  const channels = [C.messages, C.reacts, C.reads, C.members].map((c) => base + c + '.rows');
   try {
-    unsubRT = client.subscribe(channels, (res) => {
+    const sub = await rtClient.subscribe(channels, (res) => {
       const ch = (res.channels || []).join(' ');
       const ev = (res.events || []).join(' ');
       const p = res.payload || {};
-      if (ch.includes('.' + C.messages + '.')) return onMessageEvent(ev, p);
-      if (ch.includes('.' + C.reacts + '.') || ch.includes('.' + C.reads + '.')) {
+      if (ch.includes('.tables.' + C.messages + '.')) return onMessageEvent(ev, p);
+      if (ch.includes('.tables.' + C.reacts + '.') || ch.includes('.tables.' + C.reads + '.')) {
         if (active) loadAux(msgs.slice(-100).map((m) => m.id)).then(() => renderMessages());
         return;
       }
-      if (ch.includes('.' + C.members + '.') && p.user_id === me.id) loadChats();
+      if (ch.includes('.tables.' + C.members + '.') && p.user_id === me.id) loadChats();
     });
+    unsubRT = () => sub.unsubscribe();
   } catch (e) { console.error('[realtime]', e); }
 }
 function unsubscribe() {
@@ -1623,7 +1638,7 @@ window.addEventListener('error', (e) => {
 /* ================= الإقلاع ================= */
 async function loadLib() {
   const mod = await import(SDK_URL);
-  ({ Client, Account, Databases, Storage, Functions, ID, Query, Permission, Role } = mod);
+  ({ Client, Account, TablesDB, Storage, Functions, Realtime, ID, Query, Permission, Role } = mod);
   return mod;
 }
 function bootFail(msg) {
@@ -1643,7 +1658,8 @@ async function boot() {
   }
   client = new Client().setEndpoint(ENDPOINT).setProject(PROJECT);
   account = new Account(client);
-  db = new Databases(client);
+  db = makeDb(new TablesDB(client));
+  rtClient = new Realtime(client);
   storage = new Storage(client);
   fns = new Functions(client);
   try {

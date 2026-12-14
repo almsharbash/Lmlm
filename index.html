@@ -9,152 +9,179 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>LMLM</title>
 <style>
+:root{--hd:#0a2a66;--acc:#2b7bd6;--green:#1faa59;--bg:#f2f4f7;--mine:#dbeeff;--txt:#111827;--mut:#6b7280;--line:#eceff3}
 [hidden]{display:none!important}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
-body{font-family:system-ui,Tahoma,"Segoe UI",sans-serif;background:#dfe7f2;color:#111;overflow:hidden;user-select:none}
-button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+body{font-family:system-ui,Tahoma,"Segoe UI",sans-serif;background:#fff;color:var(--txt);overflow:hidden;user-select:none}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit;padding:0}
 input{font:inherit;outline:none;user-select:text}
-img{display:block}
+svg{width:24px;height:24px;flex:none}
+.ib{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff}
+.ib:active{background:#ffffff26}
+.ib svg{width:22px;height:22px}
 
-/* ---------- شاشة الدخول ---------- */
+/* ---------- الدخول ---------- */
 #auth{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:linear-gradient(160deg,#0a2a66,#1a4fa8)}
-.card{background:#fff;width:min(92vw,400px);border-radius:18px;padding:24px;box-shadow:0 10px 40px #0005;text-align:center}
-.card img.logo{width:84px;height:84px;border-radius:20px;margin:0 auto;box-shadow:0 4px 14px #0a2a6655}
-.card h2{margin:10px 0 18px;color:#0a2a66}
-.card input{display:block;width:100%;padding:12px 14px;margin:6px 0;border:1px solid #cfd8e6;border-radius:12px;font-size:15px}
-.btn{display:block;width:100%;padding:12px;border-radius:12px;background:#0a2a66;color:#fff;font-weight:600;margin-top:8px}
-.btn.ghost{background:#eef3fb;color:#0a2a66}
-.link{color:#1a4fa8;font-weight:600;margin-top:12px}
+.card{background:#fff;width:min(92vw,400px);border-radius:20px;padding:26px;box-shadow:0 10px 40px #0005;text-align:center}
+.card img.logo{width:84px;height:84px;border-radius:22px;margin:0 auto;box-shadow:0 4px 14px #0a2a6655}
+.card h2{margin:10px 0 18px;color:var(--hd)}
+.card input{display:block;width:100%;padding:13px 14px;margin:6px 0;border:1px solid #d6dde8;border-radius:14px;font-size:15px;background:#f8fafc}
+.btn{display:block;width:100%;padding:13px;border-radius:14px;background:var(--hd);color:#fff;font-weight:700;margin-top:10px}
+.btn.ghost{background:#eef3fb;color:var(--hd)}
+.link{color:#1a4fa8;font-weight:700;margin-top:14px}
 .err{color:#d33;min-height:1.3em;font-size:14px;margin:6px 0 0}
 
-/* ---------- الهيكل العام ---------- */
+/* ---------- الهيكل ---------- */
 .wrap{display:flex;height:100vh;height:100dvh}
-.side{width:370px;max-width:100%;background:#fff;display:flex;flex-direction:column;position:relative;border-inline-end:1px solid #d5dde8;min-height:0}
-.main{flex:1;display:flex;flex-direction:column;background:#dfe7f2;min-width:0;min-height:0}
+.side{width:380px;max-width:100%;background:#fff;display:flex;flex-direction:column;position:relative;border-inline-end:1px solid var(--line);min-height:0}
+.main{flex:1;display:flex;flex-direction:column;background:#e9eef5;min-width:0;min-height:0}
 
 /* الشريط العلوي */
-.topbar{background:#0a2a66;color:#fff;height:58px;display:flex;align-items:center;gap:4px;padding:0 10px 0 6px;flex:none;position:relative}
-.topbar .title{flex:1;font-weight:700;font-size:20px;padding-inline-start:8px}
-.ib{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:19px;flex:none}
-.ib:hover,.ib:active{background:#ffffff1f}
-.menu{position:absolute;top:52px;inset-inline-end:8px;background:#fff;color:#111;border-radius:12px;box-shadow:0 8px 24px #0003;min-width:210px;z-index:5;padding:6px;overflow:hidden}
-.menu button{display:block;width:100%;text-align:start;padding:12px 14px;border-radius:8px;font-size:15px}
+.topbar{background:var(--hd);color:#fff;height:58px;display:flex;align-items:center;gap:2px;padding:0 8px;flex:none;position:relative}
+.topbar .title{flex:1;font-weight:800;font-size:21px;padding-inline-start:8px}
+.menu{position:absolute;top:54px;inset-inline-end:8px;background:#fff;color:var(--txt);border-radius:14px;box-shadow:0 10px 30px #0003;min-width:220px;z-index:5;padding:6px;overflow:hidden}
+.menu button{display:flex;align-items:center;gap:12px;width:100%;text-align:start;padding:12px 14px;border-radius:10px;font-size:15px}
 .menu button:hover{background:#f2f6fc}
-.menu .danger{color:#c62828}
+.menu button svg{width:20px;height:20px;color:var(--mut)}
+.menu .danger{color:#d93025}
+.menu .danger svg{color:#d93025}
 
 /* البحث */
-.search{padding:8px 10px;background:#fff;flex:none}
-.search input{width:100%;border:0;background:#eef2f7;border-radius:22px;padding:9px 14px;font-size:14px}
+.search{padding:10px 12px;background:#fff;flex:none;position:relative}
+.search input{width:100%;border:0;background:var(--bg);border-radius:12px;padding:10px 40px 10px 14px;font-size:15px}
+.search .sicon{position:absolute;inset-inline-end:24px;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none;width:20px;height:20px}
+.search .sicon svg{width:20px;height:20px}
 
 /* القائمة */
 .list{flex:1;overflow:auto;min-height:0;background:#fff}
-.row{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;border-bottom:1px solid #f0f3f7}
-.row:hover,.row.on{background:#f2f6fc}
+.row{display:flex;align-items:center;gap:12px;padding:11px 16px;cursor:pointer;min-height:70px}
+.row:hover,.row.on{background:#f5f8fc}
 .row .info{flex:1;min-width:0}
-.row .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row .pv{color:#6b7689;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-.row .meta{display:flex;flex-direction:column;align-items:flex-end;gap:5px;font-size:12px;color:#8a94a6;flex:none}
-.badge{background:#1f6feb;color:#fff;border-radius:99px;min-width:20px;text-align:center;padding:1px 6px;font-size:12px;font-weight:600}
-.mini{padding:6px 11px;border-radius:14px;background:#0a2a66;color:#fff;font-size:13px}
+.row .nm{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .pv{color:var(--mut);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+.row .meta{display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:12px;color:var(--mut);flex:none}
+.nicon{width:46px;height:46px;border-radius:50%;background:#eaf2fd;color:var(--acc);display:flex;align-items:center;justify-content:center;flex:none}
+.nicon svg{width:22px;height:22px}
+.row.unread .nm{color:var(--hd)}
+.row.unread{background:#f7fbff}
+.badge{background:var(--acc);color:#fff;border-radius:99px;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;padding:0 7px;font-size:12px;font-weight:700}
+.mini{padding:7px 13px;border-radius:12px;background:var(--hd);color:#fff;font-size:13px;font-weight:700}
 .mini.gray{background:#8a94a6}
-.empty2{text-align:center;color:#6b7689;padding:50px 24px;display:flex;flex-direction:column;gap:6px;align-items:center}
-.empty2 .big{font-size:46px;margin-bottom:6px}
+.empty2{text-align:center;color:var(--mut);padding:56px 24px;display:flex;flex-direction:column;gap:8px;align-items:center}
+.empty2 .big{width:76px;height:76px;border-radius:50%;background:#eef4ff;color:var(--acc);display:flex;align-items:center;justify-content:center;margin-bottom:6px}
+.empty2 .big svg{width:36px;height:36px}
+.empty2 b{color:var(--txt);font-size:16px}
 
 /* الأفاتار */
-.av{width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex:none;overflow:hidden;font-size:19px;background-size:cover}
+.av{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex:none;overflow:hidden;font-size:20px;background-size:cover}
 .av.small{width:38px;height:38px;font-size:15px}
-.av.big{width:76px;height:76px;font-size:30px}
+.av.big{width:84px;height:84px;font-size:34px}
 .av img{width:100%;height:100%;object-fit:cover}
 
-/* زر الكتابة العائم */
-.fab{position:absolute;bottom:80px;inset-inline-end:16px;width:56px;height:56px;border-radius:16px;background:#1f6feb;color:#fff;font-size:24px;box-shadow:0 4px 14px #0005;display:flex;align-items:center;justify-content:center}
+/* أزرار المكالمات في القائمة */
+.callrow{display:flex;gap:8px;flex:none}
+.cbtn{width:42px;height:42px;border-radius:50%;background:#e8f5ee;color:var(--green);display:flex;align-items:center;justify-content:center}
+.cbtn.v{background:#e8f0fd;color:var(--acc)}
+.cbtn svg{width:21px;height:21px}
+
+/* زر الكتابة */
+.fab{position:absolute;bottom:14px;inset-inline-end:16px;width:58px;height:58px;border-radius:18px;background:var(--acc);color:#fff;box-shadow:0 6px 16px #0004;display:flex;align-items:center;justify-content:center}
+.fab svg{width:26px;height:26px}
 
 /* شريط التنقل السفلي */
-.bottomnav{display:flex;background:#fff;border-top:1px solid #e5ebf3;flex:none;padding-bottom:env(safe-area-inset-bottom,0px)}
-.bottomnav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 9px;color:#6b7689;font-size:12px;position:relative}
-.bottomnav i{font-style:normal;font-size:19px;width:58px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:16px}
-.bottomnav button.on{color:#0a2a66;font-weight:700}
-.bottomnav button.on i{background:#dbe7fb}
-.dot{position:absolute;top:4px;inset-inline-start:calc(50% + 4px);background:#1f6feb;color:#fff;border-radius:99px;min-width:18px;height:18px;font-size:11px;display:flex;align-items:center;justify-content:center;padding:0 5px;font-weight:700}
+.bottomnav{display:flex;background:#fff;border-top:1px solid var(--line);flex:none;padding-bottom:env(safe-area-inset-bottom,0px)}
+.bottomnav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 10px;color:var(--mut);font-size:12px;position:relative}
+.bottomnav svg{width:24px;height:24px}
+.bottomnav span{font-size:11px}
+.bottomnav button.on{color:var(--hd);font-weight:800}
+.bottomnav button.on .pill{background:#e6f0fc}
+.pill{width:58px;height:30px;border-radius:16px;display:flex;align-items:center;justify-content:center}
+.dot{position:absolute;top:4px;inset-inline-start:calc(50% + 6px);background:#e0453a;color:#fff;border-radius:99px;min-width:18px;height:18px;font-size:11px;display:flex;align-items:center;justify-content:center;padding:0 5px;font-weight:700}
+#reqCnt{display:none}
 
 /* الإعدادات */
-.mecard{display:flex;gap:14px;align-items:center;padding:18px;background:#fff;border-bottom:8px solid #eef2f7}
-.mecard b{font-size:18px;display:block}
-.mecard small{color:#6b7689;display:block;margin-top:2px}
-.sgroup{background:#fff;margin-bottom:8px}
-.srow{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;text-align:start;border-bottom:1px solid #f0f3f7;font-size:16px}
+.mecard{display:flex;gap:16px;align-items:center;padding:20px 18px;background:#fff;border-bottom:8px solid var(--bg)}
+.mecard .mi b{font-size:19px;display:block}
+.mecard .mi small{color:var(--mut);display:block;margin-top:3px;font-size:14px}
+.sgroup{background:#fff;border-bottom:8px solid var(--bg)}
+.srow{display:flex;align-items:center;gap:16px;width:100%;padding:12px 18px;text-align:start;font-size:16px;min-height:62px}
 .srow:hover{background:#f7f9fc}
-.srow i{font-style:normal;width:26px;text-align:center;font-size:19px}
-.srow img{width:24px;height:24px;border-radius:6px}
-.srow.danger{color:#c62828}
+.srow .st{flex:1;min-width:0}
+.srow small{color:var(--mut);font-size:13px}
+.srow.danger{color:#d93025}
+.srow.danger .st{color:#d93025}
+.ic{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}
+.ic svg{width:21px;height:21px}
+.ic img{width:24px;height:24px;border-radius:6px}
 
 /* ---------- المحادثة ---------- */
 #empty{flex:1;display:flex;align-items:center;justify-content:center;color:#5b6b85;font-size:16px;flex-direction:column;gap:14px;text-align:center;padding:20px}
 #empty img{width:84px;height:84px;border-radius:22px;box-shadow:0 6px 18px #0a2a6633}
 #chatView{flex:1;display:flex;flex-direction:column;min-height:0}
-.chead{background:#0a2a66;color:#fff;height:58px;display:flex;align-items:center;gap:6px;padding:0 8px;flex:none}
-.chead .who{flex:1;min-width:0;display:flex;align-items:center;gap:10px;cursor:pointer;padding:4px 2px}
+.chead{background:var(--hd);color:#fff;height:58px;display:flex;align-items:center;gap:4px;padding:0 6px;flex:none}
+.chead .who{flex:1;min-width:0;display:flex;align-items:center;gap:10px;cursor:pointer;padding:4px 4px}
 .chead .who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
 .chead .who small{opacity:.8;font-size:12px}
-.back{font-size:28px;line-height:1}
-.csearch{background:#fff;padding:8px 10px;flex:none;border-bottom:1px solid #e5ebf3}
-.csearch input{width:100%;border:0;background:#eef2f7;border-radius:22px;padding:9px 14px;font-size:14px}
-#msgs{flex:1;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:5px;min-height:0;background:linear-gradient(#dfe7f2,#d1deef)}
-.day{align-self:center;background:#ffffffd9;color:#556;font-size:12px;padding:4px 12px;border-radius:9px;margin:6px 0;box-shadow:0 1px 1px #0001}
-.m{max-width:76%;padding:7px 10px 4px;border-radius:12px;background:#fff;align-self:flex-start;word-break:break-word;box-shadow:0 1px 1px #0001;font-size:15px;line-height:1.5;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
-.m.me{background:#d6e8ff;align-self:flex-end}
-.m small{display:block;text-align:end;color:#7a8698;font-size:11px;margin-top:1px;direction:ltr}
-.m small .tick{color:#1f6feb;font-weight:700}
-#sendForm{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#eef2f7;flex:none;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
-#sendForm input{flex:1;border:0;background:#fff;border-radius:22px;padding:11px 16px;font-size:15px;user-select:text}
-#sendForm button{width:46px;height:46px;border-radius:50%;background:#0a2a66;color:#fff;font-size:18px;flex:none}
+.back svg{width:26px;height:26px}
+.csearch{background:#fff;padding:8px 12px;flex:none;border-bottom:1px solid var(--line)}
+.csearch input{width:100%;border:0;background:var(--bg);border-radius:12px;padding:10px 14px;font-size:15px}
+#msgs{flex:1;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:6px;min-height:0;background:#e9eef5}
+.day{align-self:center;background:#ffffffe6;color:#556;font-size:12px;padding:5px 12px;border-radius:9px;margin:6px 0;box-shadow:0 1px 1px #0001}
+.m{max-width:78%;padding:8px 11px 5px;border-radius:14px;background:#fff;align-self:flex-start;word-break:break-word;box-shadow:0 1px 1px #0001;font-size:15px;line-height:1.5;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
+.m.me{background:var(--mine);align-self:flex-end}
+.m small{display:block;text-align:end;color:#7a8698;font-size:11px;margin-top:2px;direction:ltr}
+.tick{margin-inline-start:4px;color:#7a8698;font-weight:700}
+.tick.read{color:var(--acc)}
+.m audio{width:230px;max-width:100%;height:40px;margin-top:2px}
+#recBar{display:flex;align-items:center;gap:10px;background:#fdecea;color:#b71c1c;padding:9px 14px;font-size:14px;flex:none}
+#recBar button{margin-inline-start:auto;background:#b71c1c;color:#fff;border-radius:14px;padding:6px 12px}
+#sendForm{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#fff;flex:none;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+#sendForm input{flex:1;border:0;background:var(--bg);border-radius:22px;padding:11px 16px;font-size:15px;user-select:text}
+.round{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;color:#fff}
+.round svg{width:22px;height:22px}
+#micBtn{background:var(--bg);color:var(--hd)}
+#micBtn.rec{background:#d93025;color:#fff;animation:pulse 1s infinite}
+#sendBtn{background:var(--acc)}
+@keyframes pulse{50%{opacity:.55}}
 
 /* ---------- نوافذ ---------- */
 .modal{position:fixed;inset:0;background:#0a1a3a88;display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
 .modal.sheetwrap{align-items:flex-end;justify-content:center}
-.box{background:#fff;border-radius:16px;padding:18px;width:min(94vw,400px);display:flex;flex-direction:column;gap:8px;user-select:text}
-.box h3{margin:0 0 4px;color:#0a2a66}
-.box input{width:100%;padding:11px 12px;border:1px solid #cfd8e6;border-radius:12px;font-size:15px}
+.box{background:#fff;border-radius:18px;padding:20px;width:min(94vw,400px);display:flex;flex-direction:column;gap:8px;user-select:text}
+.box h3{margin:0 0 4px;color:var(--hd)}
+.box input{width:100%;padding:12px 14px;border:1px solid #d6dde8;border-radius:12px;font-size:15px;background:#f8fafc}
 .bar{display:flex;gap:8px;margin-top:6px}
-.bar button{flex:1;padding:11px;border-radius:12px;background:#0a2a66;color:#fff;font-weight:600}
+.bar button{flex:1;padding:12px;border-radius:12px;background:var(--hd);color:#fff;font-weight:700}
 .bar button.gray{background:#8a94a6}
-.sheet{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:8px 0 calc(10px + env(safe-area-inset-bottom,0px))}
-.sheet button{display:block;width:100%;text-align:start;padding:15px 22px;font-size:16px}
+.sheet{background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:10px 0 calc(12px + env(safe-area-inset-bottom,0px))}
+.sheet button{display:flex;align-items:center;gap:14px;width:100%;text-align:start;padding:15px 22px;font-size:16px}
+.sheet button svg{width:22px;height:22px;color:var(--mut)}
 .sheet button:hover{background:#f2f6fc}
-.sheet .danger{color:#c62828}
-.sheet hr{border:0;border-top:1px solid #eef2f7;margin:4px 0}
+.sheet .danger{color:#d93025}
+.sheet .danger svg{color:#d93025}
+.sheet hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .info-head{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
-.info-line{color:#445;font-size:14px}
+.info-line{color:#445;font-size:14px;display:flex;align-items:center;gap:6px}
+.info-line svg{width:18px;height:18px;color:var(--mut)}
 
-.tick{margin-inline-start:4px;color:#7a8698}
-.tick.read{color:#1f6feb}
-.m audio{width:230px;max-width:100%;height:40px;margin-top:2px}
-.mic{width:44px;height:44px;border-radius:50%;background:#fff;color:#0a2a66;font-size:20px;flex:none;box-shadow:0 1px 2px #0002}
-.mic.rec{background:#c62828;color:#fff;animation:pulse 1s infinite}
-@keyframes pulse{50%{opacity:.55}}
-#recBar{display:flex;align-items:center;gap:10px;background:#fdecea;color:#b71c1c;padding:8px 12px;font-size:14px;flex:none}
-#recBar button{margin-inline-start:auto;background:#b71c1c;color:#fff;border-radius:14px;padding:6px 12px}
-#installBanner{position:fixed;top:0;inset-inline:0;z-index:30;background:#0a2a66;color:#fff;display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:14px;box-shadow:0 2px 8px #0004}
+/* ---------- المكالمات ---------- */
+#installBanner{position:fixed;top:0;inset-inline:0;z-index:30;background:var(--hd);color:#fff;display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:14px;box-shadow:0 2px 8px #0004}
 #installBanner span{flex:1}
-#installBanner button{background:#1f6feb;color:#fff;border-radius:14px;padding:6px 12px;font-weight:600}
+#installBanner button{background:var(--acc);color:#fff;border-radius:14px;padding:6px 12px;font-weight:700}
 #installBanner #installBannerX{background:none;font-size:18px;padding:2px 6px}
-#callScreen,#incoming{position:fixed;inset:0;z-index:40;background:linear-gradient(#0a2a66,#081f4d);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:56px 20px 44px}
+#callScreen,#incoming{position:fixed;inset:0;z-index:40;background:linear-gradient(#0a2a66,#081f4d);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:56px 20px 46px}
 #rVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
-#lVideo{position:absolute;top:70px;inset-inline-end:12px;width:110px;height:150px;object-fit:cover;border-radius:12px;border:2px solid #fff;background:#000;z-index:2}
-.cinfo{position:relative;z-index:3;text-align:center;font-size:21px;font-weight:700;text-shadow:0 1px 4px #0008}
+#lVideo{position:absolute;top:70px;inset-inline-end:12px;width:110px;height:150px;object-fit:cover;border-radius:14px;border:2px solid #fff;background:#000;z-index:2}
+.cinfo{position:relative;z-index:3;text-align:center;font-size:22px;font-weight:800;text-shadow:0 1px 4px #0008}
 .cinfo div+div{font-size:14px;opacity:.9;margin-top:6px;font-weight:400}
 .cbtns{position:relative;z-index:3;display:flex;gap:26px}
-.cbtns button{width:66px;height:66px;border-radius:50%;background:#ffffff2e;color:#fff;font-size:24px}
-.cbtns .end{background:#d32f2f}
-.cbtns .accept{background:#2e7d32}
+.cbtns button{width:66px;height:66px;border-radius:50%;background:#ffffff2e;color:#fff;display:flex;align-items:center;justify-content:center}
+.cbtns button svg{width:28px;height:28px}
+.cbtns .end{background:#d93025}
+.cbtns .accept{background:#1faa59}
 .cbtns .off{background:#fff;color:#111}
-.bottomnav span{font-size:11px}
-.cbtn{width:42px;height:42px;border-radius:50%;background:#0a2a66;color:#fff;font-size:18px;flex:none}
-.cbtn.v{background:#1f6feb}
-.callrow{display:flex;gap:8px;flex:none}
-.row.unread{background:#f3f8ff}
-.nicon{width:46px;height:46px;border-radius:50%;background:#eef4ff;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -192,64 +219,63 @@ img{display:block}
     <aside class="side">
       <header class="topbar">
         <div class="title">LMLM</div>
-        <button class="ib" id="btnSearchTop" title="بحث">🔍</button>
-        <button class="ib" id="btnMenu" title="المزيد">⋮</button>
+        <button class="ib" id="btnSearchTop" title="بحث"><span data-i="search"></span></button>
+        <button class="ib" id="btnMenu" title="المزيد"><span data-i="more"></span></button>
         <div class="menu" id="menu" hidden>
-          <button data-m="find">إضافة صديق</button>
-          <button data-m="profile">الملف الشخصي</button>
-          <button data-m="install">تثبيت التطبيق</button>
-          <button data-m="logout" class="danger">تسجيل الخروج</button>
+          <button data-m="find"><span data-i="userPlus"></span>إضافة صديق</button>
+          <button data-m="profile"><span data-i="user"></span>الملف الشخصي</button>
+          <button data-m="install"><span data-i="download"></span>تثبيت التطبيق</button>
+          <button data-m="logout" class="danger"><span data-i="logout"></span>تسجيل الخروج</button>
         </div>
       </header>
 
-      <div class="search" id="searchBar" hidden><input id="search" placeholder="بحث"></div>
+      <div class="search" id="searchBar" hidden><input id="search" placeholder="بحث"><span class="sicon" data-i="search"></span></div>
 
       <div class="list" id="list"></div>
 
       <nav class="bottomnav">
-        <button class="on" data-tab="chats"><i>💬</i><span>المحادثات</span><b class="dot" id="unreadDot" hidden></b></button>
-        <button data-tab="calls"><i>📞</i><span>المكالمات</span></button>
-        <button data-tab="contacts"><i>👥</i><span>الجهات</span></button>
-        <button data-tab="notifs"><i>🔔</i><span>الإشعارات</span><b class="dot" id="notifDot" hidden></b></button>
-        <button data-tab="settings"><i>⚙️</i><span>الإعدادات</span></button>
-      <b id="reqCnt" hidden></b>
+        <button class="on" data-tab="chats"><span class="pill" data-i="chat"></span><span>المحادثات</span><b class="dot" id="unreadDot" hidden></b></button>
+        <button data-tab="calls"><span class="pill" data-i="phone"></span><span>المكالمات</span></button>
+        <button data-tab="contacts"><span class="pill" data-i="users"></span><span>الجهات</span></button>
+        <button data-tab="notifs"><span class="pill" data-i="bell"></span><span>الإشعارات</span><b class="dot" id="notifDot" hidden></b></button>
+        <button data-tab="settings"><span class="pill" data-i="gear"></span><span>الإعدادات</span></button>
       </nav>
+      <b id="reqCnt" hidden></b>
 
-      <button class="fab" id="fab" title="محادثة جديدة">✎</button>
+      <button class="fab" id="fab" title="إضافة"></button>
     </aside>
 
     <section class="main">
       <div id="empty">
         <img src="icon-192.png" alt="">
-        <b style="color:#0a2a66;font-size:20px">LMLM</b>
+        <b style="color:var(--hd);font-size:20px">LMLM</b>
         <span>اختر محادثة من القائمة، أو أضف صديقاً برقمه</span>
       </div>
 
       <div id="chatView" hidden>
         <header class="chead">
-          <button class="ib back" id="btnBack">›</button>
+          <button class="ib back" id="btnBack" title="رجوع"><span data-i="back"></span></button>
           <div class="who" id="openInfo">
             <div id="cAv"></div>
             <div style="min-width:0"><b id="cName"></b><small id="cSub">اضغط لعرض المعلومات</small></div>
           </div>
-          <button class="ib" id="btnCallA" title="مكالمة صوتية">📞</button>
-          <button class="ib" id="btnCallV" title="مكالمة فيديو">🎥</button>
-          <button class="ib" id="btnChatSearch" title="بحث">🔍</button>
+          <button class="ib" id="btnCallA" title="مكالمة صوتية"><span data-i="phone"></span></button>
+          <button class="ib" id="btnCallV" title="مكالمة فيديو"><span data-i="video"></span></button>
+          <button class="ib" id="btnChatSearch" title="بحث"><span data-i="search"></span></button>
         </header>
         <div class="csearch" id="csearchBar" hidden><input id="cq" placeholder="بحث في المحادثة"></div>
         <div id="msgs"></div>
         <div id="recBar" hidden>● جارٍ التسجيل <b id="recTime">0:00</b><button type="button" id="recCancel">إلغاء</button></div>
         <form id="sendForm">
           <input id="msgInput" placeholder="اكتب رسالة" autocomplete="off">
-          <button type="button" id="micBtn" class="mic" title="رسالة صوتية">🎙</button>
-          <button id="sendBtn">➤</button>
+          <button type="button" id="micBtn" class="round" title="رسالة صوتية"><span data-i="mic"></span></button>
+          <button id="sendBtn" class="round" title="إرسال"><span data-i="send"></span></button>
         </form>
       </div>
     </section>
   </div>
 </div>
 
-<!-- إضافة صديق -->
 <div class="modal" id="findModal" hidden>
   <div class="box">
     <h3>إضافة صديق</h3>
@@ -259,22 +285,20 @@ img{display:block}
   </div>
 </div>
 
-<!-- الملف الشخصي -->
 <div class="modal" id="profileModal" hidden>
   <div class="box">
     <h3>الملف الشخصي</h3>
-    <div id="pCode" style="color:#667;font-size:14px"></div>
+    <div id="pCode" style="color:var(--mut);font-size:14px"></div>
     <input id="pName" placeholder="الاسم" maxlength="40">
     <input id="pBio" placeholder="نبذة" maxlength="160">
     <input id="pCity" placeholder="المدينة" maxlength="40">
     <input id="pLink" placeholder="رابط" maxlength="200">
-    <label style="font-size:14px;color:#667">الصورة الشخصية</label>
+    <label style="font-size:14px;color:var(--mut)">الصورة الشخصية</label>
     <input id="pPhoto" type="file" accept="image/*">
     <div class="bar"><button class="gray" id="pClose">إغلاق</button><button id="pSave">حفظ</button></div>
   </div>
 </div>
 
-<!-- معلومات الجهة -->
 <div class="modal" id="infoModal" hidden>
   <div class="box">
     <div class="info-head" id="infoBody"></div>
@@ -282,11 +306,10 @@ img{display:block}
   </div>
 </div>
 
-<!-- قائمة إجراءات الرسالة -->
 <div class="modal sheetwrap" id="sheet" hidden>
   <div class="sheet">
-    <button id="shCopy">نسخ الرسالة</button>
-    <button id="shDelete" class="danger">حذف الرسالة</button>
+    <button id="shCopy"><span data-i="copy"></span>نسخ الرسالة</button>
+    <button id="shDelete" class="danger"><span data-i="trash"></span>حذف الرسالة</button>
     <hr>
     <button id="shCancel">إلغاء</button>
   </div>
@@ -303,17 +326,17 @@ img{display:block}
   <video id="lVideo" autoplay playsinline muted></video>
   <div class="cinfo"><div id="cPeer"></div><div id="cState"></div></div>
   <div class="cbtns">
-    <button id="cMute" title="كتم">🎤</button>
-    <button id="cCam" title="الكاميرا">📷</button>
-    <button id="cEnd" class="end" title="إنهاء">📵</button>
+    <button id="cMute" title="كتم"><span data-i="mic"></span></button>
+    <button id="cCam" title="الكاميرا"><span data-i="cam"></span></button>
+    <button id="cEnd" class="end" title="إنهاء"><span data-i="hangup"></span></button>
   </div>
 </div>
 
 <div id="incoming" hidden>
   <div class="cinfo"><div id="iPeer"></div><div id="iType"></div></div>
   <div class="cbtns">
-    <button id="iDecline" class="end" title="رفض">📵</button>
-    <button id="iAccept" class="accept" title="قبول">📞</button>
+    <button id="iDecline" class="end" title="رفض"><span data-i="hangup"></span></button>
+    <button id="iAccept" class="accept" title="قبول"><span data-i="phone"></span></button>
   </div>
 </div>
 

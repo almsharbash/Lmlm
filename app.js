@@ -4,6 +4,36 @@ const sb = createClient('https://cuqehwnvcpbkmbqomthx.supabase.co', 'sb_publisha
 const VAPID_PUBLIC = 'BO0wU_nY6JGFXJy0LC-77Ikqac8eH8Cf6hnIfQ53argflL7jrrBF6BArrrBsMBtzrY69Rf_pPebXDPTEIIWYUUU';
 
 const $ = id => document.getElementById(id);
+/* ---------- الأيقونات (خطية، على نمط الواجهات الحديثة) ---------- */
+const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I = {
+  chat: svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/>'),
+  phone: svg('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>'),
+  hangup: svg('<path d="M10.7 13.3a16 16 0 0 0 2.6 2.1l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1"/><path d="M2 2l20 20"/>'),
+  video: svg('<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>'),
+  users: svg('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
+  bell: svg('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'),
+  gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  search: svg('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'),
+  more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>',
+  pencil: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  userPlus: svg('<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/>'),
+  user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>'),
+  back: svg('<path d="m9 18 6-6-6-6"/>'),
+  send: svg('<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>'),
+  mic: svg('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/>'),
+  cam: svg('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>'),
+  speaker: svg('<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>'),
+  info: svg('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>'),
+  logout: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>'),
+  download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>'),
+  pin: svg('<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>'),
+  link: svg('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
+  copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+  trash: svg('<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'),
+};
+document.querySelectorAll('[data-i]').forEach(el => { el.innerHTML = I[el.dataset.i] || ''; });
+
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const errText = e => (e && e.message) || String(e);
 const COLORS = ['#1f6feb', '#0a7f5f', '#8e44ad', '#c0562b', '#b03a48', '#16a085', '#2c3e50', '#5b4bd5'];
@@ -151,22 +181,28 @@ function updateUnreadDot() {
 
 /* ---------- القوائم ---------- */
 function settingsHtml() {
+  const ic = (bg, icon) => `<span class="ic" style="background:${bg}">${icon}</span>`;
+  const notifSt = 'Notification' in window ? (Notification.permission === 'granted' ? 'مفعّلة' : 'اضغط للتفعيل') : 'غير مدعومة';
   return `
     <div class="mecard">
       ${avatarHtml(me.name, me.photo, 'big')}
-      <div><b>${esc(me.name)}</b><small>#${esc(me.code)}</small>${me.bio ? `<small>${esc(me.bio)}</small>` : ''}</div>
+      <div class="mi"><b>${esc(me.name)}</b><small>#${esc(me.code)}</small>${me.bio ? `<small>${esc(me.bio)}</small>` : ''}</div>
     </div>
     <div class="sgroup">
-      <button class="srow" data-s="profile"><i>👤</i><span>الملف الشخصي</span></button>
-      <button class="srow" data-s="requests"><i>📩</i><span>طلبات الصداقة</span>${requestList.length ? `<b class="badge">${requestList.length}</b>` : ''}</button>
-      <button class="srow" data-s="sound"><i>🔊</i><span>الصوت والرنين</span><b style="color:#667;font-size:13px">${soundOn() ? 'مفعّل' : 'مغلق'}</b></button>
-      <button class="srow" data-s="notif"><i>🔔</i><span>الإشعارات</span><b style="color:#667;font-size:13px">${'Notification' in window ? (Notification.permission === 'granted' ? 'مفعّلة' : 'اضغط للتفعيل') : 'غير مدعومة'}</b></button>
-      <button class="srow" data-s="find"><i>➕</i><span>إضافة صديق</span></button>
-      <button class="srow" data-s="install"><img src="icon-192.png" alt=""><span>تثبيت التطبيق</span></button>
-      <button class="srow" data-s="about"><i>ℹ️</i><span>حول LMLM</span></button>
+      <button class="srow" data-s="profile">${ic('#2b7bd6', I.user)}<span class="st">الملف الشخصي</span></button>
+      <button class="srow" data-s="requests">${ic('#7c5cd6', I.userPlus)}<span class="st">طلبات الصداقة</span>${requestList.length ? `<b class="badge">${requestList.length}</b>` : ''}</button>
+      <button class="srow" data-s="find">${ic('#1faa59', I.userPlus)}<span class="st">إضافة صديق</span></button>
     </div>
     <div class="sgroup">
-      <button class="srow danger" data-s="logout"><i>⏻</i><span>تسجيل الخروج</span></button>
+      <button class="srow" data-s="sound">${ic('#f08c1a', I.speaker)}<span class="st">الصوت والرنين</span><small>${soundOn() ? 'مفعّل' : 'مغلق'}</small></button>
+      <button class="srow" data-s="notif">${ic('#e0453a', I.bell)}<span class="st">الإشعارات</span><small>${notifSt}</small></button>
+    </div>
+    <div class="sgroup">
+      <button class="srow" data-s="install">${ic('#2b7bd6', I.download)}<span class="st">تثبيت التطبيق</span></button>
+      <button class="srow" data-s="about">${ic('#8a94a6', I.info)}<span class="st">حول LMLM</span></button>
+    </div>
+    <div class="sgroup">
+      <button class="srow danger" data-s="logout">${ic('#e0453a', I.logout)}<span class="st">تسجيل الخروج</span></button>
     </div>`;
 }
 
@@ -174,7 +210,8 @@ function renderList() {
   if (!me) return;
   updateNotifDot();
   document.querySelectorAll('.bottomnav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  $('fab').hidden = tab !== 'chats';
+  $('fab').hidden = !(tab === 'chats' || tab === 'contacts');
+  $('fab').innerHTML = tab === 'contacts' ? I.userPlus : I.pencil;
   if (tab === 'requests' || tab === 'settings' || tab === 'notifs') $('searchBar').hidden = true;
   if (tab === 'settings') { $('list').innerHTML = settingsHtml(); return; }
   if (tab === 'notifs') { $('list').innerHTML = notifsHtml(); markAllRead(); return; }
@@ -187,30 +224,30 @@ function renderList() {
         ${avatarHtml(c.title, c.photo)}
         <div class="info"><div class="nm">${esc(c.title)}</div><div class="pv">${esc(previewOf(c.last))}</div></div>
         <div class="meta"><span>${timeOf(c.last?.created_at)}</span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
-      </div>`).join('') || emptyHtml('💬', 'لا توجد محادثات بعد', 'اضغط ✎ لبدء محادثة مع صديق أضفته');
+      </div>`).join('') || emptyHtml(I.chat, 'لا توجد محادثات بعد', 'اضغط ✎ لبدء محادثة مع صديق أضفته');
   } else if (tab === 'calls') {
     html = contactList.filter(c => !q || c.name.toLowerCase().includes(q)).map(c => `
       <div class="row" data-direct="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}">
         ${avatarHtml(c.name, c.photo)}
         <div class="info"><div class="nm">${esc(c.name)}</div><div class="pv">#${esc(c.code)}</div></div>
         <div class="callrow">
-          <button class="cbtn" data-call="audio" data-id="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}" title="مكالمة صوتية">📞</button>
-          <button class="cbtn v" data-call="video" data-id="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}" title="مكالمة فيديو">🎥</button>
+          <button class="cbtn" data-call="audio" data-id="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}" title="مكالمة صوتية">${I.phone}</button>
+          <button class="cbtn v" data-call="video" data-id="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}" title="مكالمة فيديو">${I.video}</button>
         </div>
-      </div>`).join('') || emptyHtml('📞', 'لا توجد جهات للاتصال', 'أضف صديقاً أولاً من ✎ أو من الإعدادات');
+      </div>`).join('') || emptyHtml(I.phone, 'لا توجد جهات للاتصال', 'أضف صديقاً أولاً من ✎ أو من الإعدادات');
   } else if (tab === 'contacts') {
     html = contactList.filter(c => !q || c.name.toLowerCase().includes(q)).map(c => `
       <div class="row" data-direct="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}">
         ${avatarHtml(c.name, c.photo)}
         <div class="info"><div class="nm">${esc(c.name)}</div><div class="pv">#${esc(c.code)}</div></div>
-      </div>`).join('') || emptyHtml('👥', 'لا توجد جهات اتصال', 'أضف صديقاً من زر ✎ أو من الإعدادات');
+      </div>`).join('') || emptyHtml(I.users, 'لا توجد جهات اتصال', 'أضف صديقاً من زر ✎ أو من الإعدادات');
   } else {
     html = requestList.map(r => `
       <div class="row">
         ${avatarHtml(r.from.name, r.from.photo)}
         <div class="info"><div class="nm">${esc(r.from.name)}</div><div class="pv">#${esc(r.from.code)} يريد إضافتك</div></div>
         <div class="meta"><span><button class="mini" data-acc="${r.id}">قبول</button> <button class="mini gray" data-dec="${r.id}">رفض</button></span></div>
-      </div>`).join('') || emptyHtml('📩', 'لا توجد طلبات', 'ستظهر هنا طلبات الصداقة الواردة');
+      </div>`).join('') || emptyHtml(I.userPlus, 'لا توجد طلبات', 'ستظهر هنا طلبات الصداقة الواردة');
   }
   if (tab === 'requests') html = '<div class="row" data-back="1"><b style="color:#0a2a66">‹ رجوع إلى الإعدادات</b></div>' + html;
   $('list').innerHTML = html;
@@ -370,8 +407,8 @@ $('openInfo').onclick = () => {
     <b style="font-size:19px">${esc(activeChat.title)}</b>
     ${i.code ? `<div class="info-line">#${esc(i.code)}</div>` : ''}
     ${i.bio ? `<div class="info-line">${esc(i.bio)}</div>` : ''}
-    ${i.city ? `<div class="info-line">📍 ${esc(i.city)}</div>` : ''}
-    ${i.link ? `<div class="info-line">🔗 ${esc(i.link)}</div>` : ''}`;
+    ${i.city ? `<div class="info-line">${I.pin} ${esc(i.city)}</div>` : ''}
+    ${i.link ? `<div class="info-line">${I.link} ${esc(i.link)}</div>` : ''}`;
   $('infoModal').hidden = false;
 };
 $('infoClose').onclick = () => { $('infoModal').hidden = true; };
@@ -527,9 +564,9 @@ function addNotif(type, title, body, ref) {
 function markAllRead() { saveNotifs(loadNotifs().map(n => ({ ...n, read: true }))); updateNotifDot(); }
 function notifsHtml() {
   const items = loadNotifs();
-  if (!items.length) return emptyHtml('🔔', 'لا توجد إشعارات بعد', 'ستظهر هنا الرسائل والمكالمات وطلبات الصداقة الجديدة');
+  if (!items.length) return emptyHtml(I.bell, 'لا توجد إشعارات بعد', 'ستظهر هنا الرسائل والمكالمات وطلبات الصداقة الجديدة');
   return items.map(n => {
-    const icon = n.type === 'msg' ? '💬' : n.type === 'req' ? '📩' : (n.body.includes('فيديو') ? '🎥' : '📞');
+    const icon = n.type === 'msg' ? I.chat : n.type === 'req' ? I.userPlus : (n.body.includes('فيديو') ? I.video : I.phone);
     const attr = n.type === 'msg' ? `data-open-chat="${esc(n.ref)}"`
       : n.type === 'call' ? `data-call-back="${esc(n.ref)}" data-name="${esc(n.title)}"`
       : 'data-s-req="1"';

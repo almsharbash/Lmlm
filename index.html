@@ -153,6 +153,8 @@ img{display:block}
 .cbtn{width:42px;height:42px;border-radius:50%;background:#0a2a66;color:#fff;font-size:18px;flex:none}
 .cbtn.v{background:#1f6feb}
 .callrow{display:flex;gap:8px;flex:none}
+.row.unread{background:#f3f8ff}
+.nicon{width:46px;height:46px;border-radius:50%;background:#eef4ff;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -208,8 +210,9 @@ img{display:block}
         <button class="on" data-tab="chats"><i>💬</i><span>المحادثات</span><b class="dot" id="unreadDot" hidden></b></button>
         <button data-tab="calls"><i>📞</i><span>المكالمات</span></button>
         <button data-tab="contacts"><i>👥</i><span>الجهات</span></button>
-        <button data-tab="requests"><i>📩</i><span>الطلبات</span><b class="dot" id="reqCnt" hidden></b></button>
+        <button data-tab="notifs"><i>🔔</i><span>الإشعارات</span><b class="dot" id="notifDot" hidden></b></button>
         <button data-tab="settings"><i>⚙️</i><span>الإعدادات</span></button>
+      <b id="reqCnt" hidden></b>
       </nav>
 
       <button class="fab" id="fab" title="محادثة جديدة">✎</button>

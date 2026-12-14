@@ -9,7 +9,7 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data.json(); } catch {}
   const isCall = (d.tag || '').startsWith('call-');
-  e.waitUntil(self.registration.showNotification(d.title || 'LMLM', {
+  const opts = {
     body: d.body || '',
     tag: d.tag || 'lmlm',
     icon: 'icon-192.png',
@@ -19,7 +19,19 @@ self.addEventListener('push', e => {
     vibrate: isCall ? [400, 200, 400, 200, 400, 200, 400] : [200, 100, 200],
     requireInteraction: isCall,
     data: { url: d.url || './' },
-  }));
+  };
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const visible = wins.some(w => w.visibilityState === 'visible');
+    if (visible) {
+      // التطبيق مفتوح: الإشعار يظهر داخل التطبيق فقط، لكن يجب إظهار إشعار ثم إغلاقه لأن المتصفح يشترط ذلك
+      await self.registration.showNotification(d.title || 'LMLM', { ...opts, silent: true, vibrate: undefined, requireInteraction: false });
+      const list = await self.registration.getNotifications({ tag: opts.tag });
+      list.forEach(n => n.close());
+      return;
+    }
+    await self.registration.showNotification(d.title || 'LMLM', opts);
+  })());
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

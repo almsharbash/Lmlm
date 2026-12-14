@@ -29,10 +29,47 @@ const I = {
   download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>'),
   pin: svg('<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>'),
   link: svg('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
+  arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
+  arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
   trash: svg('<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'),
 };
 document.querySelectorAll('[data-i]').forEach(el => { el.innerHTML = I[el.dataset.i] || ''; });
+
+/* ---------- مساعدات عامة ---------- */
+const busy = new Map();
+function once(k, ms = 1500) {
+  if (busy.has(k)) return false;
+  busy.set(k, 1);
+  setTimeout(() => busy.delete(k), ms);
+  return true;
+}
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.hidden = true; }, 3200);
+}
+function ask(text) {
+  return new Promise(res => {
+    $('askText').textContent = text;
+    $('askModal').hidden = false;
+    const done = v => { $('askModal').hidden = true; $('askYes').onclick = null; $('askNo').onclick = null; res(v); };
+    $('askYes').onclick = () => done(true);
+    $('askNo').onclick = () => done(false);
+  });
+}
+function openAbout() {
+  $('infoBody').innerHTML = `${avatarHtml('L', '', 'big')}<b style="font-size:19px">LMLM</b>
+    <div class="info-line">تطبيق مراسلة آمن وبسيط</div><div class="info-line">الإصدار 1.0</div>`;
+  $('infoModal').hidden = false;
+}
+const actionRow = (act, icon, title, color) => `
+  <div class="row" data-act="${act}">
+    <span class="ic" style="background:${color}">${icon}</span>
+    <div class="info"><div class="nm">${title}</div></div>
+  </div>`;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const errText = e => (e && e.message) || String(e);
@@ -129,7 +166,7 @@ function showAuth() { $('auth').hidden = false; $('app').hidden = true; }
 
 /* ---------- تحميل البيانات ---------- */
 async function refresh() {
-  await Promise.all([loadChats(), loadContacts(), loadRequests()]);
+  await Promise.all([loadChats(), loadContacts(), loadRequests(), loadCallLog()]);
   renderList();
 }
 
@@ -150,25 +187,27 @@ async function loadContacts() {
 }
 
 async function loadChats() {
-  const { data: mine } = await sb.from('chat_members').select('chat_id').eq('user_id', me.id);
+  const { data: mine, error: e0 } = await sb.from('chat_members').select('chat_id').eq('user_id', me.id);
+  if (e0) { toast('تعذّر تحميل المحادثات، تحقق من الإنترنت'); return; }
   const ids = (mine || []).map(m => m.chat_id);
   if (!ids.length) { chatList = []; updateUnreadDot(); return; }
-  const [{ data: others }, { data: rows }, { data: msgs }] = await Promise.all([
+  const [o, r, g] = await Promise.all([
     sb.from('chat_members').select('chat_id, user:profiles!user_id(id, name, photo, code, bio, city, link)').in('chat_id', ids).neq('user_id', me.id),
     sb.from('chats').select('id, kind, created_at').in('id', ids),
-    sb.from('messages').select('chat_id, sender_id, body, created_at').in('chat_id', ids).order('created_at', { ascending: false }).limit(500),
+    sb.from('messages').select('chat_id, sender_id, body, kind, created_at').in('chat_id', ids).order('created_at', { ascending: false }).limit(500),
   ]);
+  if (o.error || r.error || g.error) { toast('تعذّر تحديث المحادثات'); return; }
   const otherOf = {};
-  (others || []).forEach(o => { otherOf[o.chat_id] = o.user; });
+  (o.data || []).forEach(x => { otherOf[x.chat_id] = x.user; });
   const last = {}, unread = {};
-  (msgs || []).forEach(m => {
+  (g.data || []).forEach(m => {
     if (!last[m.chat_id]) last[m.chat_id] = m;
     const read = Number(localStorage.getItem('lr:' + m.chat_id) || 0);
     if (m.sender_id !== me.id && Date.parse(m.created_at) > read) unread[m.chat_id] = (unread[m.chat_id] || 0) + 1;
   });
-  chatList = (rows || []).map(c => {
-    const o = otherOf[c.id] || {};
-    return { id: c.id, other: o.id || null, title: o.name || 'محادثة', photo: o.photo || null, info: o, last: last[c.id] || null, unread: unread[c.id] || 0 };
+  chatList = (r.data || []).map(c => {
+    const other = otherOf[c.id] || {};
+    return { id: c.id, other: other.id || null, title: other.name || 'محادثة', photo: other.photo || null, info: other, last: last[c.id] || null, unread: unread[c.id] || 0 };
   }).sort((a, b) => ((b.last?.created_at || '') > (a.last?.created_at || '') ? 1 : -1));
   updateUnreadDot();
 }
@@ -226,17 +265,9 @@ function renderList() {
         <div class="meta"><span>${timeOf(c.last?.created_at)}</span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
       </div>`).join('') || emptyHtml(I.chat, 'لا توجد محادثات بعد', 'اضغط ✎ لبدء محادثة مع صديق أضفته');
   } else if (tab === 'calls') {
-    html = contactList.filter(c => !q || c.name.toLowerCase().includes(q)).map(c => `
-      <div class="row" data-direct="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}">
-        ${avatarHtml(c.name, c.photo)}
-        <div class="info"><div class="nm">${esc(c.name)}</div><div class="pv">#${esc(c.code)}</div></div>
-        <div class="callrow">
-          <button class="cbtn" data-call="audio" data-id="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}" title="مكالمة صوتية">${I.phone}</button>
-          <button class="cbtn v" data-call="video" data-id="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}" title="مكالمة فيديو">${I.video}</button>
-        </div>
-      </div>`).join('') || emptyHtml(I.phone, 'لا توجد جهات للاتصال', 'أضف صديقاً أولاً من ✎ أو من الإعدادات');
+    html = actionRow('newcall', I.phone, 'مكالمة جديدة', '#1faa59') + '<div class="sect">الأخيرة</div>' + callRowsHtml();
   } else if (tab === 'contacts') {
-    html = contactList.filter(c => !q || c.name.toLowerCase().includes(q)).map(c => `
+    html = actionRow('find', I.userPlus, 'إضافة صديق', '#1faa59') + actionRow('req', I.userPlus, 'طلبات الصداقة', '#7c5cd6') + contactList.filter(c => !q || c.name.toLowerCase().includes(q)).map(c => `
       <div class="row" data-direct="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}">
         ${avatarHtml(c.name, c.photo)}
         <div class="info"><div class="nm">${esc(c.name)}</div><div class="pv">#${esc(c.code)}</div></div>
@@ -255,7 +286,7 @@ function renderList() {
 
 /* التنقل السفلي */
 document.querySelectorAll('.bottomnav button').forEach(b => {
-  b.onclick = () => { tab = b.dataset.tab; renderList(); };
+  b.onclick = () => { tab = b.dataset.tab; renderList(); if (tab === 'calls') refreshCalls(); };
 });
 
 /* البحث */
@@ -278,7 +309,7 @@ function runAction(a) {
   if (a === 'find') openFind();
   else if (a === 'profile') openProfile();
   else if (a === 'install') installApp();
-  else if (a === 'about') alert('LMLM\nتطبيق مراسلة بسيط.');
+  else if (a === 'about') openAbout();
   else if (a === 'requests') { tab = 'requests'; renderList(); }
   else if (a === 'notif') enableNotifs();
   else if (a === 'sound') { localStorage.setItem('sound', soundOn() ? '0' : '1'); renderList(); }
@@ -287,6 +318,9 @@ function runAction(a) {
 
 /* قائمة الإعدادات والقائمة الرئيسية */
 $('list').onclick = async e => {
+  if (e.target.closest('[data-newcall]')) { tab = 'contacts'; renderList(); return; }
+  const act = e.target.closest('[data-act]');
+  if (act) { if (act.dataset.act === 'find') openFind(); else { tab = 'requests'; renderList(); } return; }
   if (e.target.closest('[data-back]')) { tab = 'settings'; renderList(); return; }
   if (e.target.closest('#clearNotifs')) { saveNotifs([]); renderList(); return; }
   const cbk = e.target.closest('[data-call-back]');
@@ -307,6 +341,7 @@ $('list').onclick = async e => {
   }
   const btn = e.target.closest('button[data-acc],button[data-dec]');
   if (btn) {
+    if (!once('rq' + (btn.dataset.acc ?? btn.dataset.dec))) return;
     const accept = btn.hasAttribute('data-acc');
     await sb.from('friend_requests').update({ status: accept ? 'accepted' : 'declined' }).eq('id', btn.dataset.acc ?? btn.dataset.dec);
     return refresh();
@@ -328,20 +363,20 @@ async function openDirect(otherId, name, photo) {
   const existing = chatList.find(c => c.other === otherId);
   if (existing) return openChat(existing.id, existing.title, existing.photo, existing.info);
   const { data: chat, error } = await sb.from('chats').insert({ kind: 'direct', created_by: me.id }).select().single();
-  if (error) return alert('تعذّر فتح المحادثة: ' + errText(error));
+  if (error) return toast('تعذّر فتح المحادثة: ' + errText(error));
   const { error: e2 } = await sb.from('chat_members').insert([
     { chat_id: chat.id, user_id: me.id },
     { chat_id: chat.id, user_id: otherId },
   ]);
-  if (e2) return alert('تعذّر إضافة الأعضاء: ' + errText(e2));
+  if (e2) return toast('تعذّر إضافة الأعضاء: ' + errText(e2));
   await loadChats();
   renderList();
-  const info = contactList.find(c => c.id === otherId) || { name, photo };
+  const info = contactList.find(c => c.id === otherId) || { id: otherId, name, photo };
   openChat(chat.id, name, photo, info);
 }
 
 async function openChat(id, title, photo, info = {}) {
-  activeChat = { id, title, photo, info };
+  activeChat = { id, title, photo, info, other: info?.id || null };
   seen.clear();
   msgById.clear();
   lastDay = '';
@@ -413,11 +448,11 @@ $('openInfo').onclick = () => {
 };
 $('infoClose').onclick = () => { $('infoModal').hidden = true; };
 
-$('btnChatSearch').onclick = () => {
-  $('csearchBar').hidden = !$('csearchBar').hidden;
-  if ($('csearchBar').hidden) { $('cq').value = ''; filterMsgs(''); }
-  else $('cq').focus();
-};
+$('btnChatSearch').onclick = () => { $('chatSheet').hidden = false; };
+$('csCancel').onclick = () => { $('chatSheet').hidden = true; };
+$('chatSheet').onclick = e => { if (e.target === $('chatSheet')) $('chatSheet').hidden = true; };
+$('csInfo').onclick = () => { $('chatSheet').hidden = true; $('openInfo').click(); };
+$('csSearch').onclick = () => { $('chatSheet').hidden = true; $('csearchBar').hidden = false; $('cq').focus(); };
 $('cq').oninput = e => filterMsgs(e.target.value.trim().toLowerCase());
 function filterMsgs(q) {
   document.querySelectorAll('#msgs .m').forEach(el => {
@@ -448,26 +483,27 @@ $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').hidden = tru
 $('shCopy').onclick = async () => {
   const m = msgById.get(sheetId);
   $('sheet').hidden = true;
-  try { await navigator.clipboard.writeText(m?.body || ''); } catch { alert('تعذّر النسخ'); }
+  try { await navigator.clipboard.writeText(m?.body || ''); } catch { toast('تعذّر النسخ'); }
 };
 $('shDelete').onclick = async () => {
   $('sheet').hidden = true;
-  if (!confirm('حذف هذه الرسالة؟')) return;
+  if (!(await ask('حذف هذه الرسالة؟'))) return;
   const { error } = await sb.from('messages').delete().eq('id', sheetId);
-  if (error) return alert('تعذّر الحذف: ' + errText(error));
+  if (error) return toast('تعذّر الحذف: ' + errText(error));
   document.querySelector(`#msgs .m[data-id="${sheetId}"]`)?.remove();
   msgById.delete(sheetId);
 };
 
 $('sendForm').onsubmit = async e => {
   e.preventDefault();
+  if (!once('send', 700)) return;
   const text = $('msgInput').value.trim();
   if (!text || !activeChat) return;
   $('msgInput').value = '';
   const { data, error } = await sb.from('messages').insert({
     chat_id: activeChat.id, sender_id: me.id, kind: 'text', body: text.slice(0, 4000),
   }).select().single();
-  if (error) return alert('تعذّر الإرسال: ' + errText(error));
+  if (error) return toast('تعذّر الإرسال: ' + errText(error));
   pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: text.slice(0, 120) });
   appendMsg(data);
   scrollDown();
@@ -551,12 +587,12 @@ function showSystemNote(title, body, tag) {
     try { new Notification(title, { body, tag, silent: true }); } catch {}
   }
 }
-function addNotif(type, title, body, ref) {
+function addNotif(type, title, body, ref, key) {
   const a = loadNotifs();
-  a.unshift({ id: String(Date.now()) + Math.random(), type, title, body, ref, at: new Date().toISOString(), read: false });
+  if (key && a.some(n => n.key === key)) return;
+  a.unshift({ key: key || null, id: String(Date.now()) + Math.random(), type, title, body, ref, at: new Date().toISOString(), read: false });
   saveNotifs(a);
   updateNotifDot();
-  showSystemNote(title, body, type + ref);
   if (type === 'msg' || type === 'call') playMsgSound();
   if (navigator.vibrate) navigator.vibrate(120);
   if (tab === 'notifs') renderList();
@@ -578,10 +614,10 @@ function notifsHtml() {
   }).join('') + '<div style="padding:12px;text-align:center"><button class="link" id="clearNotifs">مسح الكل</button></div>';
 }
 async function enableNotifs() {
-  if (!('Notification' in window)) { alert('الإشعارات غير مدعومة في هذا المتصفح'); return; }
+  if (!('Notification' in window)) { toast('الإشعارات غير مدعومة في هذا المتصفح'); return; }
   const p = await Notification.requestPermission();
   if (p === 'granted') setupPush();
-  alert(p === 'granted' ? 'تم تفعيل الإشعارات' : 'لم تُفعَّل الإشعارات');
+  toast(p === 'granted' ? 'تم تفعيل الإشعارات' : 'لم تُفعَّل الإشعارات');
   renderList();
 }
 
@@ -619,10 +655,10 @@ const fmtDur = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60
 async function toggleRecord() {
   if (recorder) { recorder.stop(); return; }
   if (!activeChat) return;
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { alert('التسجيل الصوتي غير مدعوم في هذا المتصفح'); return; }
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { toast('التسجيل الصوتي غير مدعوم في هذا المتصفح'); return; }
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch { alert('اسمح للتطبيق باستخدام الميكروفون من إعدادات المتصفح'); return; }
+  catch { toast('اسمح للتطبيق باستخدام الميكروفون من إعدادات المتصفح'); return; }
   const type = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
     : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
   recorder = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
@@ -653,12 +689,12 @@ async function sendVoice(blob, type) {
   const ext = type.includes('mp4') ? 'm4a' : 'webm';
   const path = `${me.id}/voice-${Date.now()}.${ext}`;
   const { error: ue } = await sb.storage.from('media').upload(path, blob, { contentType: type.split(';')[0] });
-  if (ue) { alert('تعذّر رفع الرسالة الصوتية: ' + errText(ue)); return; }
+  if (ue) { toast('تعذّر رفع الرسالة الصوتية: ' + errText(ue)); return; }
   const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
   const { data, error } = await sb.from('messages').insert({
     chat_id: activeChat.id, sender_id: me.id, kind: 'voice', media_url: url,
   }).select().single();
-  if (error) { alert('تعذّر الإرسال: ' + errText(error)); return; }
+  if (error) { toast('تعذّر الإرسال: ' + errText(error)); return; }
   pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: '🎙 رسالة صوتية' });
   appendMsg(data);
   scrollDown();
@@ -669,6 +705,41 @@ async function sendVoice(blob, type) {
 
 $('micBtn').onclick = toggleRecord;
 $('recCancel').onclick = () => { recCancelled = true; if (recorder) recorder.stop(); };
+
+/* ---------- سجل المكالمات ---------- */
+let callLog = [];
+let curCallId = null;
+async function loadCallLog() {
+  const { data, error } = await sb.from('calls')
+    .select('id, caller_id, callee_id, kind, status, duration_sec, created_at, caller:profiles!caller_id(id, name, photo, code), callee:profiles!callee_id(id, name, photo, code)')
+    .or(`caller_id.eq.${me.id},callee_id.eq.${me.id}`)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (!error) callLog = data || [];
+}
+async function refreshCalls() { await loadCallLog(); if (tab === 'calls') renderList(); }
+function setCallRow(id, status, dur) {
+  if (!id) return;
+  sb.from('calls').update({ status, duration_sec: dur, updated_at: new Date().toISOString() }).eq('id', id).then(() => refreshCalls());
+}
+function callRowsHtml() {
+  if (!callLog.length) return emptyHtml(I.phone, 'لا توجد مكالمات بعد', 'ستظهر هنا مكالماتك الصوتية والمرئية');
+  return callLog.map(c => {
+    const out = c.caller_id === me.id;
+    const other = out ? c.callee : c.caller;
+    const missed = c.status === 'missed' || c.status === 'declined';
+    const label = c.status === 'declined' ? 'مرفوضة' : c.status === 'missed' ? 'فائتة' : (c.duration_sec ? fmtDur(c.duration_sec * 1000) : (out ? 'صادرة' : 'واردة'));
+    const video = c.kind === 'video';
+    return `<div class="row" data-direct="${other?.id || ''}" data-name="${esc(other?.name)}" data-photo="${esc(other?.photo || '')}">
+      ${avatarHtml(other?.name || '?', other?.photo)}
+      <div class="info">
+        <div class="nm ${missed ? 'miss' : ''}">${esc(other?.name || 'مستخدم')}</div>
+        <div class="pv"><span class="cdir ${missed ? 'miss' : ''}">${out ? I.arrowOut : I.arrowIn}</span> ${label} · ${dayLabel(c.created_at)} ${timeOf(c.created_at)}</div>
+      </div>
+      <button class="cbtn ${video ? 'v' : ''}" data-call="${video ? 'video' : 'audio'}" data-id="${other?.id || ''}" data-name="${esc(other?.name)}" data-photo="${esc(other?.photo || '')}">${video ? I.video : I.phone}</button>
+    </div>`;
+  }).join('');
+}
 
 /* ---------- المكالمات الصوتية والمرئية ---------- */
 const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
@@ -743,18 +814,20 @@ async function startCall(type, target) {
   peer = t;
   callType = type;
   try { localStream = await getMedia(type); }
-  catch { alert('اسمح للتطبيق باستخدام الميكروفون' + (type === 'video' ? ' والكاميرا' : '') + ' من إعدادات المتصفح'); return; }
+  catch { toast('اسمح للتطبيق باستخدام الميكروفون' + (type === 'video' ? ' والكاميرا' : '') + ' من إعدادات المتصفح'); return; }
   try { await openOut(peer.id); }
-  catch { alert('تعذّر الاتصال بخدمة المكالمات. تحقق من الإنترنت ثم أعد المحاولة'); endCall(false); return; }
+  catch { toast('تعذّر الاتصال بخدمة المكالمات. تحقق من الإنترنت ثم أعد المحاولة'); endCall(false); return; }
   createPc();
   localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
   showCall('جارٍ الاتصال...');
-  sendSig({ kind: 'invite', sdp: offer, callType: type });
+  const { data: row } = await sb.from('calls').insert({ caller_id: me.id, callee_id: peer.id, kind: type, status: 'ringing' }).select('id').single();
+  curCallId = row?.id || null;
+  sendSig({ kind: 'invite', sdp: offer, callType: type, callId: curCallId });
   pushTo({ type: 'call', to_id: peer.id, callType: type, title: me.name, body: type === 'video' ? 'مكالمة فيديو واردة' : 'مكالمة صوتية واردة' });
   ringTimer = setTimeout(() => {
-    if (!remoteSet) { alert('لم يرد الطرف الآخر، أو هو غير متصل الآن'); endCall(true); }
+    if (!remoteSet) { toast('لم يرد الطرف الآخر، أو هو غير متصل الآن'); endCall(true, 'missed'); }
   }, 35000);
 }
 
@@ -789,9 +862,9 @@ async function onSignal(p) {
     else pendingIce.push(p.candidate);
     return;
   }
-  if (p.kind === 'decline') { alert((peer?.name || 'الطرف الآخر') + ' رفض المكالمة'); endCall(false); return; }
+  if (p.kind === 'decline') { toast((peer?.name || 'الطرف الآخر') + ' رفض المكالمة'); endCall(false, 'declined'); return; }
   if (p.kind === 'end') {
-    if (pendingOffer) addNotif('call', pendingOffer.fromName, 'مكالمة فائتة', pendingOffer.from);
+    if (pendingOffer) addNotif('call', pendingOffer.fromName, 'مكالمة فائتة', pendingOffer.from, pendingOffer.callId || null);
     endCall(false);
   }
 }
@@ -803,13 +876,13 @@ async function acceptCall() {
   stopRing();
   try { localStream = await getMedia(p.callType); }
   catch {
-    alert('اسمح للتطبيق باستخدام الميكروفون والكاميرا لقبول المكالمة');
+    toast('اسمح للتطبيق باستخدام الميكروفون والكاميرا لقبول المكالمة');
     quickSend(p.from, { kind: 'decline' });
     pendingOffer = null;
     return;
   }
   try { await openOut(p.from); }
-  catch { alert('تعذّر الاتصال بخدمة المكالمات'); quickSend(p.from, { kind: 'decline' }); pendingOffer = null; return; }
+  catch { toast('تعذّر الاتصال بخدمة المكالمات'); quickSend(p.from, { kind: 'decline' }); pendingOffer = null; return; }
   createPc();
   localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
   await pc.setRemoteDescription(p.sdp);
@@ -818,12 +891,18 @@ async function acceptCall() {
   const answer = await pc.createAnswer();
   await pc.setLocalDescription(answer);
   sendSig({ kind: 'answer', sdp: answer });
+  curCallId = p.callId || null;
   pendingOffer = null;
   showCall('جارٍ الاتصال...');
 }
 
-function endCall(notify) {
+function endCall(notify, reason) {
   stopRing();
+  if (curCallId) {
+    const dur = callStartAt ? Math.round((Date.now() - callStartAt) / 1000) : 0;
+    setCallRow(curCallId, callStartAt ? 'ended' : (reason || 'missed'), dur);
+    curCallId = null;
+  }
   if (notify && outCh) sendSig({ kind: 'end' });
   clearTimeout(ringTimer);
   clearInterval(callTimer);
@@ -859,7 +938,8 @@ $('cCam').onclick = () => {
 $('iAccept').onclick = acceptCall;
 $('iDecline').onclick = () => {
   if (pendingOffer) {
-    addNotif('call', pendingOffer.fromName, 'مكالمة مرفوضة', pendingOffer.from);
+    addNotif('call', pendingOffer.fromName, 'مكالمة مرفوضة', pendingOffer.from, pendingOffer.callId || null);
+    setCallRow(pendingOffer.callId, 'declined', 0);
     quickSend(pendingOffer.from, { kind: 'decline' });
   }
   pendingOffer = null;
@@ -891,6 +971,7 @@ $('btnFind').onclick = async () => {
     <div class="info"><div class="nm">${esc(u.name)}</div><div class="pv">#${esc(u.code)}</div></div>
     <button class="mini" id="sendReq">طلب صداقة</button></div>`;
   $('sendReq').onclick = async () => {
+    if (!once('req:' + u.id)) return;
     const { error: e2 } = await sb.from('friend_requests').insert({ from_id: me.id, to_id: u.id });
     if (!e2) pushTo({ type: 'req', to_id: u.id });
     out.textContent = e2 ? 'تعذّر الإرسال: ' + errText(e2) : 'تم إرسال طلب الصداقة';
@@ -921,11 +1002,11 @@ $('pSave').onclick = async () => {
     const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
     const path = `${me.id}/${Date.now()}.${ext}`;
     const { error: ue } = await sb.storage.from('media').upload(path, file, { contentType: file.type });
-    if (ue) return alert('تعذّر رفع الصورة: ' + errText(ue));
+    if (ue) return toast('تعذّر رفع الصورة: ' + errText(ue));
     patch.photo = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
   }
   const { error } = await sb.from('profiles').update(patch).eq('id', me.id);
-  if (error) return alert('تعذّر الحفظ: ' + errText(error));
+  if (error) return toast('تعذّر الحفظ: ' + errText(error));
   Object.assign(me, patch);
   $('profileModal').hidden = true;
   renderList();
@@ -949,7 +1030,7 @@ function subscribe() {
         renderList();
         if (m.sender_id !== me.id && !viewing) {
           const c = chatList.find(x => x.id === m.chat_id);
-          addNotif('msg', c?.title || 'رسالة جديدة', m.kind === 'voice' ? '🎙 رسالة صوتية' : (m.body || ''), m.chat_id);
+          addNotif('msg', c?.title || 'رسالة جديدة', m.kind === 'voice' ? '🎙 رسالة صوتية' : (m.body || ''), m.chat_id, 'm:' + m.id);
         }
       });
     })
@@ -968,7 +1049,7 @@ function subscribe() {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'friend_requests', filter: `to_id=eq.${me.id}` }, async p => {
       await refresh();
       const r = requestList.find(x => x.id === p.new.id);
-      if (r) addNotif('req', r.from.name, 'يريد إضافتك كصديق', r.id);
+      if (r) addNotif('req', r.from.name, 'يريد إضافتك كصديق', r.id, 'r:' + r.id);
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'contacts', filter: `owner_id=eq.${me.id}` }, () => refresh())
     .subscribe();
@@ -985,7 +1066,7 @@ $('installBannerX').onclick = () => { $('installBanner').hidden = true; localSto
 
 async function installApp() {
   $('menu').hidden = true;
-  if (isInstalled()) { alert('التطبيق مثبّت بالفعل.'); return; }
+  if (isInstalled()) { toast('التطبيق مثبّت بالفعل.'); return; }
   if (deferredPrompt) {
     deferredPrompt.prompt();
     await deferredPrompt.userChoice;
@@ -993,7 +1074,7 @@ async function installApp() {
     return;
   }
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
-  alert(ios
+  toast(ios
     ? 'اضغط زر المشاركة في المتصفح، ثم اختر "إضافة إلى الشاشة الرئيسية".'
     : 'من قائمة المتصفح (⋮) اختر "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".');
 }

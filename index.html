@@ -86,7 +86,7 @@ svg{width:24px;height:24px;flex:none}
 .cbtn svg{width:21px;height:21px}
 
 /* زر الكتابة */
-.fab{position:absolute;bottom:14px;inset-inline-end:16px;width:58px;height:58px;border-radius:18px;background:var(--acc);color:#fff;box-shadow:0 6px 16px #0004;display:flex;align-items:center;justify-content:center}
+.fab{position:absolute;bottom:82px;inset-inline-end:16px;width:58px;height:58px;border-radius:18px;background:var(--acc);color:#fff;box-shadow:0 6px 16px #0004;display:flex;align-items:center;justify-content:center}
 .fab svg{width:26px;height:26px}
 
 /* شريط التنقل السفلي */
@@ -182,6 +182,11 @@ svg{width:24px;height:24px;flex:none}
 .cbtns .accept{background:#1faa59}
 .cbtns .off{background:#fff;color:#111}
 
+.sect{padding:14px 16px 6px;color:var(--acc);font-size:13px;font-weight:700;background:#fff}
+.cdir svg{width:14px;height:14px;vertical-align:-2px;color:var(--mut)}
+.cdir.miss svg,.nm.miss{color:#d93025}
+.nm.miss{color:#d93025}
+#toast{position:fixed;bottom:92px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:12px 18px;border-radius:14px;z-index:60;font-size:14px;max-width:90vw;text-align:center;white-space:pre-line;box-shadow:0 6px 20px #0006}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -259,9 +264,9 @@ svg{width:24px;height:24px;flex:none}
             <div id="cAv"></div>
             <div style="min-width:0"><b id="cName"></b><small id="cSub">اضغط لعرض المعلومات</small></div>
           </div>
-          <button class="ib" id="btnCallA" title="مكالمة صوتية"><span data-i="phone"></span></button>
           <button class="ib" id="btnCallV" title="مكالمة فيديو"><span data-i="video"></span></button>
-          <button class="ib" id="btnChatSearch" title="بحث"><span data-i="search"></span></button>
+          <button class="ib" id="btnCallA" title="مكالمة صوتية"><span data-i="phone"></span></button>
+          <button class="ib" id="btnChatSearch" title="المزيد"><span data-i="more"></span></button>
         </header>
         <div class="csearch" id="csearchBar" hidden><input id="cq" placeholder="بحث في المحادثة"></div>
         <div id="msgs"></div>
@@ -314,6 +319,24 @@ svg{width:24px;height:24px;flex:none}
     <button id="shCancel">إلغاء</button>
   </div>
 </div>
+
+<div class="modal" id="askModal" hidden>
+  <div class="box">
+    <h3 id="askText"></h3>
+    <div class="bar"><button class="gray" id="askNo">إلغاء</button><button id="askYes">تأكيد</button></div>
+  </div>
+</div>
+
+<div class="modal sheetwrap" id="chatSheet" hidden>
+  <div class="sheet">
+    <button id="csInfo"><span data-i="info"></span>معلومات الجهة</button>
+    <button id="csSearch"><span data-i="search"></span>بحث في المحادثة</button>
+    <hr>
+    <button id="csCancel">إلغاء</button>
+  </div>
+</div>
+
+<div id="toast" hidden></div>
 
 <div id="installBanner" hidden>
   <span>ثبّت LMLM لتجربة كاملة بدون شريط المتصفح</span>

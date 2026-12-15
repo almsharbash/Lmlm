@@ -29,6 +29,15 @@ const I = {
   download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>'),
   pin: svg('<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>'),
   link: svg('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
+  text: svg('<path d="M4 7V4h16v3M9 20h6M12 4v16"/>'),
+  image: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>'),
+  reply: svg('<path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>'),
+  forward: svg('<path d="m15 17 5-5-5-5"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/>'),
+  close: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
+  pinChat: svg('<path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/>'),
+  archive: svg('<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>'),
+  ban: svg('<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>'),
+  moon: svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
   arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
   arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -86,10 +95,11 @@ const dayLabel = iso => {
   if (d.toDateString() === y.toDateString()) return 'أمس';
   return d.toLocaleDateString('ar', { day: 'numeric', month: 'long', year: 'numeric' });
 };
-const previewOf = m => !m ? 'ابدأ المحادثة' : (m.sender_id === me?.id ? 'أنت: ' : '') + (m.kind === 'voice' ? '🎙 رسالة صوتية' : (m.body || ''));
+const previewOf = m => !m ? 'ابدأ المحادثة' : (m.sender_id === me?.id ? 'أنت: ' : '') + (m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : (m.body || ''));
 const emptyHtml = (icon, t, s) => `<div class="empty2"><div class="big">${icon}</div><b>${esc(t)}</b><span>${esc(s)}</span></div>`;
 
 let me = null, tab = 'chats', activeChat = null;
+let membersOf = {}, reactMap = {}, reactSub = null, gMode = 'new', gChatId = null;
 let chatList = [], contactList = [], requestList = [];
 let msgSub = null, reqSub = null, readsSub = null, lastDay = '', sheetId = null, pressTimer = null;
 const seen = new Set();
@@ -166,7 +176,7 @@ function showAuth() { $('auth').hidden = false; $('app').hidden = true; }
 
 /* ---------- تحميل البيانات ---------- */
 async function refresh() {
-  await Promise.all([loadChats(), loadContacts(), loadRequests(), loadCallLog()]);
+  await Promise.all([loadChats(), loadContacts(), loadRequests(), loadCallLog(), loadBlocks()]);
   renderList();
 }
 
@@ -193,7 +203,7 @@ async function loadChats() {
   if (!ids.length) { chatList = []; updateUnreadDot(); return; }
   const [o, r, g] = await Promise.all([
     sb.from('chat_members').select('chat_id, user:profiles!user_id(id, name, photo, code, bio, city, link)').in('chat_id', ids).neq('user_id', me.id),
-    sb.from('chats').select('id, kind, created_at').in('id', ids),
+    sb.from('chats').select('id, kind, name, created_at').in('id', ids),
     sb.from('messages').select('chat_id, sender_id, body, kind, created_at').in('chat_id', ids).order('created_at', { ascending: false }).limit(500),
   ]);
   if (o.error || r.error || g.error) { toast('تعذّر تحديث المحادثات'); return; }
@@ -206,6 +216,7 @@ async function loadChats() {
     if (m.sender_id !== me.id && Date.parse(m.created_at) > read) unread[m.chat_id] = (unread[m.chat_id] || 0) + 1;
   });
   chatList = (r.data || []).map(c => {
+    if (c.kind === 'group') return { id: c.id, other: null, title: c.name || 'مجموعة', photo: null, info: { __group: true, name: c.name }, last: last[c.id] || null, unread: unread[c.id] || 0, isGroup: true };
     const other = otherOf[c.id] || {};
     return { id: c.id, other: other.id || null, title: other.name || 'محادثة', photo: other.photo || null, info: other, last: last[c.id] || null, unread: unread[c.id] || 0 };
   }).sort((a, b) => ((b.last?.created_at || '') > (a.last?.created_at || '') ? 1 : -1));
@@ -214,6 +225,7 @@ async function loadChats() {
 
 function updateUnreadDot() {
   const total = chatList.reduce((a, c) => a + c.unread, 0);
+  if (navigator.setAppBadge) (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(() => {});
   $('unreadDot').hidden = !total;
   $('unreadDot').textContent = total;
 }
@@ -234,6 +246,9 @@ function settingsHtml() {
     </div>
     <div class="sgroup">
       <button class="srow" data-s="sound">${ic('#f08c1a', I.speaker)}<span class="st">الصوت والرنين</span><small>${soundOn() ? 'مفعّل' : 'مغلق'}</small></button>
+      <button class="srow" data-s="fs">${ic('#5b4bd5', I.text)}<span class="st">حجم الخط</span><small>${FS_NAME[fsLevel()]}</small></button>
+      <button class="srow" data-s="theme">${ic('#334155', I.moon)}<span class="st">المظهر</span><small>${THEME_NAME[themeLevel()]}</small></button>
+      <button class="srow" data-s="blocked">${ic('#d93025', I.ban)}<span class="st">المحظورون</span></button>
       <button class="srow" data-s="notif">${ic('#e0453a', I.bell)}<span class="st">الإشعارات</span><small>${notifSt}</small></button>
     </div>
     <div class="sgroup">
@@ -258,7 +273,7 @@ function renderList() {
   const q = $('search').value.trim().toLowerCase();
   let html = '';
   if (tab === 'chats') {
-    html = chatList.filter(c => !q || c.title.toLowerCase().includes(q)).map(c => `
+    html = visibleChats(q).map(c => `
       <div class="row ${activeChat?.id === c.id ? 'on' : ''}" data-chat="${c.id}">
         ${avatarHtml(c.title, c.photo)}
         <div class="info"><div class="nm">${esc(c.title)}</div><div class="pv">${esc(previewOf(c.last))}</div></div>
@@ -266,8 +281,11 @@ function renderList() {
       </div>`).join('') || emptyHtml(I.chat, 'لا توجد محادثات بعد', 'اضغط ✎ لبدء محادثة مع صديق أضفته');
   } else if (tab === 'calls') {
     html = actionRow('newcall', I.phone, 'مكالمة جديدة', '#1faa59') + '<div class="sect">الأخيرة</div>' + callRowsHtml();
+  } else if (tab === 'blocked') {
+    html = blockedProfiles.map(u => `<div class="row">${avatarHtml(u.name, u.photo)}<div class="info"><div class="nm">${esc(u.name)}</div><div class="pv">#${esc(u.code)}</div></div><button class="mini" data-unblock="${u.id}">إلغاء الحظر</button></div>`).join('')
+      || emptyHtml(I.ban, 'لا يوجد مستخدمون محظورون', '');
   } else if (tab === 'contacts') {
-    html = actionRow('find', I.userPlus, 'إضافة صديق', '#1faa59') + actionRow('req', I.userPlus, 'طلبات الصداقة', '#7c5cd6') + contactList.filter(c => !q || c.name.toLowerCase().includes(q)).map(c => `
+    html = actionRow('find', I.userPlus, 'إضافة صديق', '#1faa59') + actionRow('group', I.users, 'مجموعة جديدة', '#0a7f5f') + actionRow('req', I.userPlus, 'طلبات الصداقة', '#7c5cd6') + contactList.filter(c => !q || c.name.toLowerCase().includes(q)).map(c => `
       <div class="row" data-direct="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}">
         ${avatarHtml(c.name, c.photo)}
         <div class="info"><div class="nm">${esc(c.name)}</div><div class="pv">#${esc(c.code)}</div></div>
@@ -280,7 +298,8 @@ function renderList() {
         <div class="meta"><span><button class="mini" data-acc="${r.id}">قبول</button> <button class="mini gray" data-dec="${r.id}">رفض</button></span></div>
       </div>`).join('') || emptyHtml(I.userPlus, 'لا توجد طلبات', 'ستظهر هنا طلبات الصداقة الواردة');
   }
-  if (tab === 'requests') html = '<div class="row" data-back="1"><b style="color:#0a2a66">‹ رجوع إلى الإعدادات</b></div>' + html;
+  if (tab === 'chats' && (showArchived || (cmeta().arch || []).length)) html = archRow() + html;
+  if (tab === 'requests' || tab === 'blocked') html = '<div class="row" data-back="1"><b style="color:#0a2a66">‹ رجوع إلى الإعدادات</b></div>' + html;
   $('list').innerHTML = html;
 }
 
@@ -312,15 +331,27 @@ function runAction(a) {
   else if (a === 'about') openAbout();
   else if (a === 'requests') { tab = 'requests'; renderList(); }
   else if (a === 'notif') enableNotifs();
+  else if (a === 'fs') { cycleFs(); renderList(); }
+  else if (a === 'theme') { cycleTheme(); renderList(); }
+  else if (a === 'blocked') { tab = 'blocked'; renderList(); }
   else if (a === 'sound') { localStorage.setItem('sound', soundOn() ? '0' : '1'); renderList(); }
   else if (a === 'logout') logout();
 }
 
 /* قائمة الإعدادات والقائمة الرئيسية */
 $('list').onclick = async e => {
+  if (lpFired) { lpFired = false; return; }
+  if (e.target.closest('[data-arch]')) { showArchived = !showArchived; renderList(); return; }
+  const ub = e.target.closest('[data-unblock]');
+  if (ub) { await toggleBlock(ub.dataset.unblock); return; }
   if (e.target.closest('[data-newcall]')) { tab = 'contacts'; renderList(); return; }
   const act = e.target.closest('[data-act]');
-  if (act) { if (act.dataset.act === 'find') openFind(); else { tab = 'requests'; renderList(); } return; }
+  if (act) {
+    if (act.dataset.act === 'find') openFind();
+    else if (act.dataset.act === 'group') openGroup('new');
+    else { tab = 'requests'; renderList(); }
+    return;
+  }
   if (e.target.closest('[data-back]')) { tab = 'settings'; renderList(); return; }
   if (e.target.closest('#clearNotifs')) { saveNotifs([]); renderList(); return; }
   const cbk = e.target.closest('[data-call-back]');
@@ -376,10 +407,14 @@ async function openDirect(otherId, name, photo) {
 }
 
 async function openChat(id, title, photo, info = {}) {
-  activeChat = { id, title, photo, info, other: info?.id || null };
+  activeChat = { id, title, photo, info, other: info?.id || null, isGroup: !!info?.__group };
+  $('btnCallA').hidden = $('btnCallV').hidden = !!info?.__group;
+  clearReply();
+  openTyping(id);
   seen.clear();
   msgById.clear();
   lastDay = '';
+  const prevRead = Number(localStorage.getItem('lr:' + id) || 0);
   localStorage.setItem('lr:' + id, String(Date.now()));
   $('wrap').classList.add('chat-open');
   $('empty').hidden = true;
@@ -391,8 +426,16 @@ async function openChat(id, title, photo, info = {}) {
   $('cq').value = '';
   const { data } = await sb.from('messages').select('*').eq('chat_id', id)
     .order('created_at', { ascending: true }).limit(300);
+  await loadMembers(id);
   (data || []).forEach(appendMsg);
+  const fu = (data || []).find(m => m.sender_id !== me.id && Date.parse(m.created_at) > prevRead);
+  if (fu) {
+    const el = document.querySelector(`#msgs .m[data-id="${fu.id}"]`);
+    if (el) { const d = document.createElement('div'); d.className = 'udiv'; d.textContent = 'رسائل غير مقروءة'; el.before(d); }
+  }
   scrollDown();
+  await loadReacts((data || []).map(m => m.id));
+  renderReactions();
   await loadReads(id);
   updateTicks();
   await markRead();
@@ -417,16 +460,22 @@ function appendMsg(m) {
   div.className = 'm ' + (mine ? 'me' : 'them');
   div.dataset.id = m.id;
   div.dataset.body = m.body || '';
-  const content = m.kind === 'voice' && m.media_url
+  const sender = (!mine && activeChat?.isGroup) ? `<div class="sname">${esc(membersOf[m.sender_id]?.name || 'عضو')}</div>` : '';
+  const media = m.kind === 'voice' && m.media_url
     ? `<audio controls preload="metadata" src="${esc(m.media_url)}"></audio>`
-    : esc(m.body);
-  div.innerHTML = `${content}<small>${timeOf(m.created_at)}${mine ? ` <span class="tick" data-tick="${m.id}">✓</span>` : ''}</small>`;
+    : (m.kind === 'image' && m.media_url ? `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : esc(m.body));
+  const rq = m.reply_to ? (msgById.get(m.reply_to) || null) : null;
+  const quote = m.reply_to ? `<div class="quote"><b>${esc(rq ? (rq.sender_id === me.id ? 'أنت' : (membersOf[rq.sender_id]?.name || '')) : '')}</b>${esc(rq ? (rq.kind === 'image' ? '📷 صورة' : rq.kind === 'voice' ? '🎙 رسالة صوتية' : (rq.body || '')) : 'رسالة')}</div>` : '';
+  const content = quote + sender + media;
+  div.innerHTML = `${content}<div class="rx"></div><small>${timeOf(m.created_at)}${mine ? ` <span class="tick" data-tick="${m.id}">✓</span>` : ''}</small>`;
   $('msgs').appendChild(div);
 }
 
 function scrollDown() { const el = $('msgs'); el.scrollTop = el.scrollHeight; }
 
 $('btnBack').onclick = () => {
+  clearReply();
+  if (typingCh) { sb.removeChannel(typingCh); typingCh = null; }
   activeChat = null;
   $('wrap').classList.remove('chat-open');
   $('chatView').hidden = true;
@@ -436,6 +485,8 @@ $('btnBack').onclick = () => {
 
 $('openInfo').onclick = () => {
   if (!activeChat) return;
+  if (activeChat.isGroup) { renderGroupInfo(); return; }
+  renderDirectInfo(); return;
   const i = activeChat.info || {};
   $('infoBody').innerHTML = `
     ${avatarHtml(activeChat.title, activeChat.photo, 'big')}
@@ -500,8 +551,10 @@ $('sendForm').onsubmit = async e => {
   const text = $('msgInput').value.trim();
   if (!text || !activeChat) return;
   $('msgInput').value = '';
+  const replyId = replyTo?.id || null;
+  clearReply();
   const { data, error } = await sb.from('messages').insert({
-    chat_id: activeChat.id, sender_id: me.id, kind: 'text', body: text.slice(0, 4000),
+    chat_id: activeChat.id, sender_id: me.id, kind: 'text', body: text.slice(0, 4000), reply_to: replyId,
   }).select().single();
   if (error) return toast('تعذّر الإرسال: ' + errText(error));
   pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: text.slice(0, 120) });
@@ -620,6 +673,350 @@ async function enableNotifs() {
   toast(p === 'granted' ? 'تم تفعيل الإشعارات' : 'لم تُفعَّل الإشعارات');
   renderList();
 }
+
+/* ---------- المجموعات والصور والتفاعلات وحجم الخط ---------- */
+const FS = { normal: 1, large: 1.2, xlarge: 1.4 };
+const FS_NAME = { normal: 'عادي', large: 'كبير', xlarge: 'كبير جداً' };
+const fsLevel = () => localStorage.getItem('fs') || 'normal';
+function applyFs() { document.documentElement.style.setProperty('--k', FS[fsLevel()] || 1); }
+function cycleFs() {
+  const order = ['normal', 'large', 'xlarge'];
+  localStorage.setItem('fs', order[(order.indexOf(fsLevel()) + 1) % order.length]);
+  applyFs();
+}
+
+async function loadMembers(chatId) {
+  const { data } = await sb.from('chat_members').select('user:profiles!user_id(id, name, photo, code)').eq('chat_id', chatId);
+  membersOf = {};
+  (data || []).forEach(x => { if (x.user) membersOf[x.user.id] = x.user; });
+}
+
+function renderGroupInfo() {
+  const list = Object.values(membersOf);
+  $('infoBody').innerHTML = `
+    ${avatarHtml(activeChat.title, null, 'big')}
+    <b style="font-size:19px">${esc(activeChat.title)}</b>
+    <div class="info-line">مجموعة · ${list.length} أعضاء</div>
+    <div class="glist" style="width:100%">${list.map(u => `<div class="grow2">${avatarHtml(u.name, u.photo, 'small')}<span>${esc(u.name)}${u.id === me.id ? ' (أنت)' : ''}</span></div>`).join('')}</div>
+    <button class="btn" id="gAddBtn" style="margin-top:8px">إضافة أعضاء</button>
+    <button class="btn ghost" id="gLeaveBtn" style="margin-top:6px;color:#d93025">مغادرة المجموعة</button>`;
+  $('infoModal').hidden = false;
+}
+$('infoBody').onclick = e => {
+  if (e.target.closest('#gAddBtn')) { $('infoModal').hidden = true; openGroup('add', activeChat.id); }
+  if (e.target.closest('#gLeaveBtn')) leaveGroup();
+  if (e.target.closest('#blkBtn')) toggleBlock(activeChat?.info?.id);
+  if (e.target.closest('#rptBtn')) reportUser(activeChat?.info?.id);
+};
+
+function openGroup(mode = 'new', chatId = null) {
+  gMode = mode;
+  gChatId = chatId;
+  const existing = Object.keys(membersOf);
+  const pool = mode === 'add' ? contactList.filter(c => !existing.includes(c.id)) : contactList;
+  $('gTitle').textContent = mode === 'add' ? 'إضافة أعضاء' : 'مجموعة جديدة';
+  $('gName').hidden = mode === 'add';
+  $('gList').innerHTML = pool.map(c => `
+    <label class="grow"><input type="checkbox" class="gchk" value="${c.id}">${avatarHtml(c.name, c.photo, 'small')}<span>${esc(c.name)}</span></label>`).join('')
+    || emptyHtml(I.users, 'لا توجد جهات متاحة', 'أضف أصدقاء أولاً');
+  $('gName').value = '';
+  $('groupModal').hidden = false;
+}
+$('gCancel').onclick = () => { $('groupModal').hidden = true; };
+$('gCreate').onclick = async () => {
+  if (!once('gcreate', 2000)) return;
+  const ids = [...document.querySelectorAll('#gList input:checked')].map(i => i.value);
+  if (!ids.length) { toast('اختر عضواً واحداً على الأقل'); return; }
+  if (gMode === 'add') {
+    const { error } = await sb.from('chat_members').insert(ids.map(u => ({ chat_id: gChatId, user_id: u })));
+    if (error) { toast('تعذّر إضافة الأعضاء: ' + errText(error)); return; }
+    $('groupModal').hidden = true;
+    await loadMembers(gChatId);
+    toast('تمت إضافة الأعضاء');
+    return;
+  }
+  const name = $('gName').value.trim().slice(0, 40);
+  if (!name) { toast('اكتب اسم المجموعة'); return; }
+  const { data: chat, error } = await sb.from('chats').insert({ kind: 'group', name, created_by: me.id }).select().single();
+  if (error) { toast('تعذّر إنشاء المجموعة: ' + errText(error)); return; }
+  const { error: e2 } = await sb.from('chat_members').insert([{ chat_id: chat.id, user_id: me.id }, ...ids.map(u => ({ chat_id: chat.id, user_id: u }))]);
+  if (e2) { toast('تعذّر إضافة الأعضاء: ' + errText(e2)); return; }
+  $('groupModal').hidden = true;
+  await loadChats();
+  renderList();
+  const c = chatList.find(x => x.id === chat.id);
+  if (c) { tab = 'chats'; renderList(); openChat(c.id, c.title, c.photo, c.info); }
+};
+
+async function loadReacts(ids) {
+  reactMap = {};
+  if (!ids.length) return;
+  const { data } = await sb.from('msg_reacts').select('message_id, user_id, emoji').in('message_id', ids);
+  (data || []).forEach(r => {
+    reactMap[r.message_id] = reactMap[r.message_id] || {};
+    (reactMap[r.message_id][r.emoji] = reactMap[r.message_id][r.emoji] || []).push(r.user_id);
+  });
+}
+function renderReactions() {
+  document.querySelectorAll('#msgs .m[data-id]').forEach(el => {
+    const rx = el.querySelector('.rx');
+    if (!rx) return;
+    const g = reactMap[el.dataset.id] || {};
+    rx.innerHTML = Object.entries(g).filter(([, u]) => u.length)
+      .map(([e, u]) => `<span class="rxi">${e} ${u.length}</span>`).join('');
+  });
+}
+async function toggleReact(msgId, emoji) {
+  if (!once('react:' + msgId, 400)) return;
+  const mine = reactMap[msgId] || {};
+  const current = Object.keys(mine).find(e => mine[e].includes(me.id));
+  const res = current === emoji
+    ? await sb.from('msg_reacts').delete().eq('message_id', msgId).eq('user_id', me.id)
+    : await sb.from('msg_reacts').upsert({ message_id: msgId, user_id: me.id, emoji }, { onConflict: 'message_id,user_id' });
+  if (res.error) { toast('تعذّر حفظ التفاعل: ' + errText(res.error)); return; }
+  await loadReacts([...document.querySelectorAll('#msgs .m[data-id]')].map(el => el.dataset.id));
+  renderReactions();
+}
+
+async function shrink(file, max = 1280) {
+  const bmp = await createImageBitmap(file);
+  const r = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * r);
+  c.height = Math.round(bmp.height * r);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
+}
+async function sendImage(file) {
+  if (!activeChat || !file || !once('img', 1500)) return;
+  let blob = file;
+  try { blob = (await shrink(file)) || file; } catch {}
+  const ext = blob.type === 'image/png' ? 'png' : 'jpg';
+  const path = `${me.id}/img-${Date.now()}.${ext}`;
+  const { error: ue } = await sb.storage.from('media').upload(path, blob, { contentType: blob.type || 'image/jpeg' });
+  if (ue) { toast('تعذّر رفع الصورة: ' + errText(ue)); return; }
+  const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+  const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'image', media_url: url }).select().single();
+  if (error) { toast('تعذّر الإرسال: ' + errText(error)); return; }
+  appendMsg(data);
+  scrollDown();
+  updateTicks();
+  await loadChats();
+  renderList();
+  pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: '📷 صورة' });
+}
+$('attachBtn').onclick = () => $('imgInput').click();
+$('imgInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendImage(f); };
+$('lightbox').onclick = () => { $('lightbox').hidden = true; };
+msgsEl.addEventListener('click', e => {
+  const im = e.target.closest('.mimg');
+  if (im) { $('lbImg').src = im.src; $('lightbox').hidden = false; }
+});
+$('reactBar').onclick = e => {
+  const b = e.target.closest('[data-emo]');
+  if (!b || !sheetId) return;
+  const id = sheetId;
+  $('sheet').hidden = true;
+  toggleReact(id, b.dataset.emo);
+};
+
+/* ---------- الرد وإعادة التوجيه والمغادرة ومؤشر الكتابة ---------- */
+let replyTo = null, typingCh = null, typingClear = null, lastTyping = 0;
+
+function clearReply() { replyTo = null; $('replyBar').hidden = true; }
+$('rbClose').onclick = clearReply;
+
+$('shReply').onclick = () => {
+  const m = msgById.get(sheetId);
+  $('sheet').hidden = true;
+  if (!m) return;
+  replyTo = m;
+  $('rbName').textContent = m.sender_id === me.id ? 'أنت' : (membersOf[m.sender_id]?.name || activeChat?.title || '');
+  $('rbText').textContent = m.kind === 'image' ? '📷 صورة' : m.kind === 'voice' ? '🎙 رسالة صوتية' : (m.body || '');
+  $('replyBar').hidden = false;
+  $('msgInput').focus();
+};
+
+$('shForward').onclick = () => {
+  const m = msgById.get(sheetId);
+  $('sheet').hidden = true;
+  if (m) openForward(m);
+};
+function openForward(m) {
+  const others = chatList.filter(c => c.id !== activeChat?.id);
+  $('fwdList').innerHTML = others.map(c => `
+    <div class="row" data-fwd="${c.id}" style="min-height:58px">${avatarHtml(c.title, c.photo, 'small')}
+      <div class="info"><div class="nm">${esc(c.title)}</div></div></div>`).join('')
+    || emptyHtml(I.chat, 'لا توجد محادثات أخرى', '');
+  $('fwdList').onclick = async e => {
+    const r = e.target.closest('[data-fwd]');
+    if (!r || !once('fwd:' + r.dataset.fwd, 1500)) return;
+    const row = { chat_id: r.dataset.fwd, sender_id: me.id, kind: m.kind, body: m.body || null, media_url: m.media_url || null };
+    const { error } = await sb.from('messages').insert(row);
+    if (error) { toast('تعذّر التوجيه: ' + errText(error)); return; }
+    $('fwdModal').hidden = true;
+    toast('تم التوجيه');
+    loadChats().then(renderList);
+  };
+  $('fwdModal').hidden = false;
+}
+$('fwdClose').onclick = () => { $('fwdModal').hidden = true; };
+
+async function leaveGroup() {
+  if (!activeChat?.isGroup) return;
+  if (!(await ask('هل تريد مغادرة هذه المجموعة؟'))) return;
+  const { error } = await sb.from('chat_members').delete().eq('chat_id', activeChat.id).eq('user_id', me.id);
+  if (error) { toast('تعذّر المغادرة: ' + errText(error)); return; }
+  $('infoModal').hidden = true;
+  toast('غادرت المجموعة');
+  $('btnBack').click();
+  await loadChats();
+  renderList();
+}
+
+function openTyping(id) {
+  if (typingCh) sb.removeChannel(typingCh);
+  typingCh = sb.channel('typing-' + id)
+    .on('broadcast', { event: 'typing' }, ({ payload }) => {
+      if (!payload || payload.uid === me.id || !activeChat) return;
+      $('cSub').textContent = payload.name + ' يكتب الآن…';
+      clearTimeout(typingClear);
+      typingClear = setTimeout(() => {
+        if (activeChat) $('cSub').textContent = activeChat.isGroup ? 'مجموعة' : 'اضغط لعرض المعلومات';
+      }, 3000);
+    })
+    .subscribe();
+}
+function sendTyping() {
+  if (!typingCh || Date.now() - lastTyping < 2500) return;
+  lastTyping = Date.now();
+  typingCh.send({ type: 'broadcast', event: 'typing', payload: { uid: me.id, name: me.name } });
+}
+$('msgInput').addEventListener('input', sendTyping);
+
+/* ---------- المحادثات المثبتة والمكتومة والمؤرشفة ---------- */
+const cmKey = () => 'cmeta:' + me.id;
+function cmeta() { try { return JSON.parse(localStorage.getItem(cmKey()) || '{}'); } catch { return {}; } }
+function cmSet(k, id, on) {
+  const m = cmeta();
+  m[k] = (m[k] || []).filter(x => x !== id);
+  if (on) m[k].push(id);
+  localStorage.setItem(cmKey(), JSON.stringify(m));
+}
+const cmHas = (k, id) => (cmeta()[k] || []).includes(id);
+let showArchived = false, cmTarget = null, lpTimer = null, lpFired = false;
+let blockedIds = new Set(), blockedProfiles = [];
+
+function visibleChats(q) {
+  const arch = cmeta().arch || [], pins = cmeta().pins || [];
+  return chatList
+    .filter(c => !(c.other && blockedIds.has(c.other)))
+    .filter(c => (showArchived ? arch.includes(c.id) : !arch.includes(c.id)))
+    .filter(c => !q || c.title.toLowerCase().includes(q))
+    .sort((a, b) => (pins.includes(b.id) ? 1 : 0) - (pins.includes(a.id) ? 1 : 0));
+}
+function archRow() {
+  const n = (cmeta().arch || []).length;
+  return `<div class="row" data-arch="1"><span class="ic" style="background:#8a94a6">${I.archive}</span>
+    <div class="info"><div class="nm">${showArchived ? '‹ رجوع إلى المحادثات' : 'المحادثات المؤرشفة'}</div></div>
+    <span class="badge">${n}</span></div>`;
+}
+
+$('list').addEventListener('pointerdown', e => {
+  const row = e.target.closest('[data-chat]');
+  if (!row || tab !== 'chats') return;
+  lpFired = false;
+  lpTimer = setTimeout(() => { lpFired = true; openChatMenu(row.dataset.chat); }, 500);
+});
+['pointerup', 'pointerleave', 'pointercancel', 'pointermove'].forEach(ev =>
+  $('list').addEventListener(ev, () => clearTimeout(lpTimer)));
+
+function openChatMenu(id) {
+  cmTarget = id;
+  $('cmPinT').textContent = cmHas('pins', id) ? 'إلغاء التثبيت' : 'تثبيت المحادثة';
+  $('cmMuteT').textContent = cmHas('mutes', id) ? 'تشغيل الإشعارات' : 'كتم الإشعارات';
+  $('cmArchT').textContent = cmHas('arch', id) ? 'إلغاء الأرشفة' : 'أرشفة المحادثة';
+  $('cmSheet').hidden = false;
+}
+$('cmPin').onclick = () => { cmSet('pins', cmTarget, !cmHas('pins', cmTarget)); $('cmSheet').hidden = true; renderList(); };
+$('cmMute').onclick = () => { cmSet('mutes', cmTarget, !cmHas('mutes', cmTarget)); $('cmSheet').hidden = true; renderList(); };
+$('cmArch').onclick = () => { cmSet('arch', cmTarget, !cmHas('arch', cmTarget)); $('cmSheet').hidden = true; renderList(); };
+$('cmCancel').onclick = () => { $('cmSheet').hidden = true; };
+$('cmSheet').onclick = e => { if (e.target === $('cmSheet')) $('cmSheet').hidden = true; };
+
+/* ---------- الحظر والإبلاغ ---------- */
+async function loadBlocks() {
+  const { data } = await sb.from('user_block_list').select('blocked:profiles!blocked_id(id, name, photo, code)').eq('blocker_id', me.id);
+  blockedProfiles = (data || []).map(x => x.blocked).filter(Boolean);
+  blockedIds = new Set(blockedProfiles.map(u => u.id));
+}
+async function toggleBlock(uid) {
+  if (!uid || !once('blk:' + uid, 1500)) return;
+  const was = blockedIds.has(uid);
+  const res = was
+    ? await sb.from('user_block_list').delete().eq('blocker_id', me.id).eq('blocked_id', uid)
+    : await sb.from('user_block_list').insert({ blocker_id: me.id, blocked_id: uid });
+  if (res.error) { toast('تعذّر تنفيذ الطلب: ' + errText(res.error)); return; }
+  await loadBlocks();
+  $('infoModal').hidden = true;
+  toast(was ? 'تم إلغاء الحظر' : 'تم حظر المستخدم');
+  renderList();
+}
+async function reportUser(uid) {
+  if (!uid || !once('rpt:' + uid, 3000)) return;
+  if (!(await ask('إرسال بلاغ عن هذا المستخدم؟'))) return;
+  const { error } = await sb.from('abuse_reports').insert({ reporter_id: me.id, reported_id: uid, reason: 'بلاغ من المستخدم' });
+  if (error) { toast('تعذّر إرسال البلاغ: ' + errText(error)); return; }
+  $('infoModal').hidden = true;
+  toast('تم إرسال البلاغ، شكراً لك');
+}
+function renderDirectInfo() {
+  const i = activeChat.info || {};
+  const blocked = !!i.id && blockedIds.has(i.id);
+  $('infoBody').innerHTML = `
+    ${avatarHtml(activeChat.title, activeChat.photo, 'big')}
+    <b style="font-size:19px">${esc(activeChat.title)}</b>
+    ${i.code ? `<div class="info-line">#${esc(i.code)}</div>` : ''}
+    ${i.bio ? `<div class="info-line">${esc(i.bio)}</div>` : ''}
+    ${i.city ? `<div class="info-line">${I.pin} ${esc(i.city)}</div>` : ''}
+    ${i.link ? `<div class="info-line">${I.link} ${esc(i.link)}</div>` : ''}
+    <button class="btn ghost" id="blkBtn" style="margin-top:10px">${blocked ? 'إلغاء الحظر' : 'حظر هذا المستخدم'}</button>
+    <button class="btn ghost" id="rptBtn" style="color:#d93025;margin-top:6px">إبلاغ عن المستخدم</button>`;
+  $('infoModal').hidden = false;
+}
+
+/* ---------- المظهر الداكن ---------- */
+const THEME_NAME = { light: 'فاتح', dark: 'داكن', system: 'حسب الجهاز' };
+const themeLevel = () => localStorage.getItem('theme') || 'light';
+function applyTheme() {
+  const t = themeLevel();
+  const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('dark', dark);
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.content = dark ? '#0e1621' : '#0a2a66';
+}
+function cycleTheme() {
+  const order = ['light', 'dark', 'system'];
+  localStorage.setItem('theme', order[(order.indexOf(themeLevel()) + 1) % order.length]);
+  applyTheme();
+}
+
+/* ---------- استعادة كلمة المرور ---------- */
+$('forgot').onclick = async () => {
+  const email = $('lEmail').value.trim();
+  if (!email) { $('authErr').textContent = 'اكتب بريدك الإلكتروني في الحقل أعلاه أولاً'; return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: 'https://almsharbash.github.io/Lmlm/' });
+  $('authErr').textContent = error ? 'تعذّر الإرسال: ' + errText(error) : 'أُرسل رابط تغيير كلمة المرور إلى بريدك';
+};
+$('npSave').onclick = async () => {
+  const p = $('npPass').value;
+  if (p.length < 8) { toast('كلمة المرور 8 أحرف على الأقل'); return; }
+  const { error } = await sb.auth.updateUser({ password: p });
+  if (error) { toast('تعذّر التغيير: ' + errText(error)); return; }
+  $('newPassModal').hidden = true;
+  toast('تم تغيير كلمة المرور');
+  history.replaceState(null, '', location.pathname);
+};
 
 /* ---------- حالة القراءة ---------- */
 async function loadReads(chatId) {
@@ -839,7 +1236,7 @@ async function flushIce() {
 async function onSignal(p) {
   if (!p || p.from === me.id) return;
   if (p.kind === 'invite') {
-    if (pc || pendingOffer) { quickSend(p.from, { kind: 'decline' }); return; }
+    if (pc || pendingOffer || blockedIds.has(p.from)) { quickSend(p.from, { kind: 'decline' }); return; }
     pendingOffer = p;
     peer = { id: p.from, name: p.fromName };
     callType = p.callType;
@@ -1028,9 +1425,9 @@ function subscribe() {
       }
       loadChats().then(() => {
         renderList();
-        if (m.sender_id !== me.id && !viewing) {
+        if (m.sender_id !== me.id && !viewing && !cmHas('mutes', m.chat_id)) {
           const c = chatList.find(x => x.id === m.chat_id);
-          addNotif('msg', c?.title || 'رسالة جديدة', m.kind === 'voice' ? '🎙 رسالة صوتية' : (m.body || ''), m.chat_id, 'm:' + m.id);
+          addNotif('msg', c?.title || 'رسالة جديدة', m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : (m.body || ''), m.chat_id, 'm:' + m.id);
         }
       });
     })
@@ -1038,6 +1435,13 @@ function subscribe() {
     .subscribe();
 
   subscribeCalls();
+  if (reactSub) sb.removeChannel(reactSub);
+  reactSub = sb.channel('lmlm-react')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'msg_reacts' }, () => {
+      if (!activeChat) return;
+      loadReacts([...document.querySelectorAll('#msgs .m[data-id]')].map(el => el.dataset.id)).then(renderReactions);
+    })
+    .subscribe();
   if (readsSub) sb.removeChannel(readsSub);
   readsSub = sb.channel('lmlm-reads')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_reads' }, () => {
@@ -1084,6 +1488,9 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 sb.auth.onAuthStateChange(event => {
   if (event === 'SIGNED_OUT') showAuth();
+  if (event === 'PASSWORD_RECOVERY') $('newPassModal').hidden = false;
 });
 
+applyFs();
+applyTheme();
 start();

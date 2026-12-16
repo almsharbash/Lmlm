@@ -1491,6 +1491,14 @@ sb.auth.onAuthStateChange(event => {
   if (event === 'PASSWORD_RECOVERY') $('newPassModal').hidden = false;
 });
 
+function fitViewport() {
+  const h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+  document.documentElement.style.setProperty('--vh', h + 'px');
+}
+fitViewport();
+window.addEventListener('resize', fitViewport);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fitViewport);
+window.addEventListener('orientationchange', () => setTimeout(fitViewport, 300));
 applyFs();
 applyTheme();
 start();

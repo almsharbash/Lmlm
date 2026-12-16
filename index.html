@@ -60,6 +60,7 @@ svg{width:24px;height:24px;flex:none}
 .row .info{flex:1;min-width:0}
 .row .nm{font-weight:700;font-size:calc(16px * var(--k,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .pv{color:var(--mut);font-size:calc(14px * var(--k,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+.pv mark{background:#ffe08a;color:#111;border-radius:3px;padding:0 2px}
 .row .meta{display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:12px;color:var(--mut);flex:none}
 .nicon{width:46px;height:46px;border-radius:50%;background:#eaf2fd;color:var(--acc);display:flex;align-items:center;justify-content:center;flex:none}
 .nicon svg{width:22px;height:22px}
@@ -125,6 +126,8 @@ svg{width:24px;height:24px;flex:none}
 .chead .who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
 .chead .who small{opacity:.8;font-size:12px}
 .back svg{width:26px;height:26px}
+#selBar{background:var(--hd);color:#fff;height:58px;display:flex;align-items:center;gap:6px;padding:0 8px;flex:none}
+#selBar b{flex:1;font-size:17px}
 .csearch{background:#fff;padding:8px 12px;flex:none;border-bottom:1px solid var(--line)}
 .csearch input{width:100%;border:0;background:var(--bg);border-radius:12px;padding:10px 14px;font-size:15px}
 #msgs{flex:1;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:6px;min-height:0;background:#e9eef5}
@@ -147,6 +150,11 @@ svg{width:24px;height:24px;flex:none}
 #sendBtn{background:var(--acc)}
 @keyframes pulse{50%{opacity:.55}}
 
+/* تحديد الرسائل وإبرازها عند البحث */
+.m.sel{outline:2.5px solid var(--acc);outline-offset:1px}
+.m.hl{animation:hl 1.6s ease}
+@keyframes hl{0%,40%{box-shadow:0 0 0 4px #ffd54f}100%{box-shadow:0 1px 1px #0001}}
+
 /* ---------- نوافذ ---------- */
 .modal{position:fixed;inset:0;background:#0a1a3a88;display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
 .modal.sheetwrap{align-items:flex-end;justify-content:center}
@@ -166,6 +174,16 @@ svg{width:24px;height:24px;flex:none}
 .info-head{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
 .info-line{color:#445;font-size:14px;display:flex;align-items:center;gap:6px}
 .info-line svg{width:18px;height:18px;color:var(--mut)}
+
+/* خلفية المحادثة */
+.bgprev{height:150px;border-radius:14px;background:#e9eef5;border:1px solid var(--line)}
+.bgpresets{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.bgpresets button{width:52px;height:52px;border-radius:12px;border:2px solid transparent}
+.bgpresets button.on{border-color:var(--acc)}
+.bgrow{display:flex;gap:8px}
+.bgrow button{flex:1}
+.bglbl{font-size:14px;color:var(--mut);margin-top:6px}
+#bgOv{width:100%}
 
 /* ---------- المكالمات ---------- */
 #installBanner{position:fixed;top:0;inset-inline:0;z-index:30;background:var(--hd);color:#fff;display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:14px;box-shadow:0 2px 8px #0004}
@@ -293,7 +311,7 @@ html.dark .glist{background:transparent}
         </div>
       </header>
 
-      <div class="search" id="searchBar" hidden><input id="search" placeholder="بحث"><span class="sicon" data-i="search"></span></div>
+      <div class="search" id="searchBar" hidden><input id="search" placeholder="بحث في الأسماء والرسائل"><span class="sicon" data-i="search"></span></div>
 
       <div class="list" id="list"></div>
 
@@ -317,7 +335,7 @@ html.dark .glist{background:transparent}
       </div>
 
       <div id="chatView" hidden>
-        <header class="chead">
+        <header class="chead" id="chead">
           <button class="ib back" id="btnBack" title="رجوع"><span data-i="back"></span></button>
           <div class="who" id="openInfo">
             <div id="cAv"></div>
@@ -327,6 +345,11 @@ html.dark .glist{background:transparent}
           <button class="ib" id="btnCallA" title="مكالمة صوتية"><span data-i="phone"></span></button>
           <button class="ib" id="btnChatSearch" title="المزيد"><span data-i="more"></span></button>
         </header>
+        <div id="selBar" hidden>
+          <button type="button" class="ib" id="selCancel" title="إلغاء التحديد"><span data-i="close"></span></button>
+          <b id="selCount">0 محددة</b>
+          <button type="button" class="ib" id="selDel" title="حذف"><span data-i="trash"></span></button>
+        </div>
         <div class="csearch" id="csearchBar" hidden><input id="cq" placeholder="بحث في المحادثة"></div>
         <div id="msgs"></div>
         <div id="replyBar" hidden>
@@ -383,6 +406,7 @@ html.dark .glist{background:transparent}
     </div>
     <button id="shReply"><span data-i="reply"></span>رد</button>
     <button id="shForward"><span data-i="forward"></span>إعادة توجيه</button>
+    <button id="shSelect"><span data-i="check"></span>تحديد</button>
     <button id="shCopy"><span data-i="copy"></span>نسخ الرسالة</button>
     <button id="shDelete" class="danger"><span data-i="trash"></span>حذف للجميع</button>
     <hr>
@@ -401,8 +425,25 @@ html.dark .glist{background:transparent}
   <div class="sheet">
     <button id="csInfo"><span data-i="info"></span>معلومات الجهة</button>
     <button id="csSearch"><span data-i="search"></span>بحث في المحادثة</button>
+    <button id="csBg"><span data-i="image"></span>خلفية المحادثة</button>
     <hr>
     <button id="csCancel">إلغاء</button>
+  </div>
+</div>
+
+<div class="modal" id="bgModal" hidden>
+  <div class="box">
+    <h3>خلفية المحادثة</h3>
+    <div id="bgPreview" class="bgprev"></div>
+    <div id="bgPresets" class="bgpresets"></div>
+    <div class="bgrow">
+      <button type="button" class="mini gray" id="bgPick">صورة من الجهاز</button>
+      <button type="button" class="mini gray" id="bgNone">بدون خلفية</button>
+    </div>
+    <input type="file" id="bgFile" accept="image/*" hidden>
+    <label class="bglbl">تعتيم الصورة: <span id="bgOvVal">60</span>%</label>
+    <input type="range" id="bgOv" min="0" max="90" step="5">
+    <div class="bar"><button class="gray" id="bgCancel">إلغاء</button><button id="bgSave">حفظ</button></div>
   </div>
 </div>
 

@@ -808,6 +808,8 @@ async function sendImage(file) {
 $('attachBtn').onclick = () => $('imgInput').click();
 $('imgInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendImage(f); };
 $('lightbox').onclick = () => { $('lightbox').hidden = true; };
+msgsEl.addEventListener('contextmenu', e => e.preventDefault());
+msgsEl.addEventListener('selectstart', e => e.preventDefault());
 msgsEl.addEventListener('click', e => {
   const im = e.target.closest('.mimg');
   if (im) { $('lbImg').src = im.src; $('lightbox').hidden = false; }

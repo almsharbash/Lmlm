@@ -219,7 +219,7 @@ async function loadChats() {
   // الرسائل المنتظرة في قائمة الانتظار تظهر في المعاينة أيضاً
   (await outboxAll()).forEach(p => {
     const cur = last[p.chat_id];
-    if (!cur || p.created > cur.created_at) last[p.chat_id] = { sender_id: p.sender_id, body: p.body, kind: 'text', created_at: p.created };
+    if (!cur || p.created > cur.created_at) last[p.chat_id] = { sender_id: p.sender_id, body: p.body, kind: p.kind || 'text', created_at: p.created };
   });
   chatList = (r.data || []).map(c => {
     if (c.kind === 'group') return { id: c.id, other: null, title: c.name || 'مجموعة', photo: null, info: { __group: true, name: c.name }, last: last[c.id] || null, unread: unread[c.id] || 0, isGroup: true };
@@ -589,9 +589,20 @@ async function outboxGet(id) { return idbReq((await outboxStore('readonly')).get
 async function outboxPut(item) { return idbReq((await outboxStore('readwrite')).put(item)); }
 async function outboxDel(id) { return idbReq((await outboxStore('readwrite')).delete(id)); }
 
+// روابط مؤقتة للملفات المنتظرة لعرضها قبل رفعها
+const blobUrls = new Map();
+function pendingMediaUrl(p) {
+  if (p.media_url) return p.media_url;
+  if (!p.blob) return null;
+  if (!blobUrls.has(p.localId)) blobUrls.set(p.localId, URL.createObjectURL(p.blob));
+  return blobUrls.get(p.localId);
+}
+
 const localRow = p => ({
-  id: p.localId, chat_id: p.chat_id, sender_id: p.sender_id, kind: 'text', body: p.body,
-  reply_to: p.reply_to, created_at: p.created, _local: true, _state: p.status === 'failed' ? 'failed' : 'pending',
+  id: p.localId, chat_id: p.chat_id, sender_id: p.sender_id, kind: p.kind || 'text',
+  body: p.body || null, media_url: p.kind && p.kind !== 'text' ? pendingMediaUrl(p) : null,
+  reply_to: p.reply_to, created_at: p.created, _local: true,
+  _state: p.status === 'failed' ? 'failed' : 'pending',
 });
 
 function setLocalState(id, state) {
@@ -625,28 +636,48 @@ function confirmLocal(row) {
   updateTicks();
 }
 
+const extOf = mime => mime.includes('png') ? 'png' : mime.includes('webm') ? 'webm' : mime.includes('mp4') ? 'm4a' : 'jpg';
+
+async function markFailed(item) {
+  item.status = 'failed';
+  item.attempts = (item.attempts || 0) + 1;
+  await outboxPut(item);
+  setLocalState(item.localId, 'failed');
+  return false;
+}
+
 async function sendItem(item) {
   setLocalState(item.localId, 'pending');
+  const isMedia = item.kind === 'image' || item.kind === 'voice';
+
+  // الملفات تُرفع أولاً، ويُحفظ رابطها حتى لا تُرفع مرة أخرى عند إعادة المحاولة
+  if (isMedia && !item.media_url) {
+    const path = `${item.sender_id}/${item.kind}-${item.localId}.${extOf(item.mime)}`;
+    const { error: ue } = await sb.storage.from('media').upload(path, item.blob, { contentType: item.mime.split(';')[0] });
+    if (ue) return markFailed(item);
+    item.media_url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+    await outboxPut(item);
+  }
+
   const { data, error } = await sb.from('messages').insert({
-    id: item.localId, chat_id: item.chat_id, sender_id: item.sender_id, kind: 'text',
-    body: item.body, reply_to: item.reply_to, created_at: item.created,
+    id: item.localId, chat_id: item.chat_id, sender_id: item.sender_id, kind: item.kind || 'text',
+    body: isMedia ? null : item.body, media_url: item.media_url || null,
+    reply_to: item.reply_to, created_at: item.created,
   }).select().single();
   // 23505 = الرسالة موجودة مسبقاً على الخادم (أُرسلت في محاولة سابقة)، فنعدّها ناجحة
-  if (error && error.code !== '23505') {
-    item.status = 'failed';
-    item.attempts = (item.attempts || 0) + 1;
-    await outboxPut(item);
-    setLocalState(item.localId, 'failed');
-    return false;
-  }
+  if (error && error.code !== '23505') return markFailed(item);
   if (!(await outboxGet(item.localId))) return true; // حُذفت محلياً أثناء الإرسال
+
   const row = data || {
-    id: item.localId, chat_id: item.chat_id, sender_id: item.sender_id, kind: 'text',
-    body: item.body, reply_to: item.reply_to, created_at: item.created,
+    id: item.localId, chat_id: item.chat_id, sender_id: item.sender_id, kind: item.kind || 'text',
+    body: isMedia ? null : item.body, media_url: item.media_url || null,
+    reply_to: item.reply_to, created_at: item.created,
   };
   await outboxDel(item.localId);
+  blobUrls.delete(item.localId);
   confirmLocal(row);
-  pushTo({ type: 'msg', chat_id: item.chat_id, title: me.name, body: item.body.slice(0, 120) });
+  const label = item.kind === 'image' ? '📷 صورة' : item.kind === 'voice' ? '🎙 رسالة صوتية' : item.body.slice(0, 120);
+  pushTo({ type: 'msg', chat_id: item.chat_id, title: me.name, body: label });
   return true;
 }
 
@@ -682,7 +713,14 @@ msgsEl.addEventListener('click', e => {
   if (im) { $('lbImg').src = im.src; $('lightbox').hidden = false; }
 });
 
-function scrollToBottomIfNeeded() { scrollDown(); }
+// إدخال رسالة (نص أو ملف) في قائمة الانتظار ثم عرضها فوراً
+async function queueItem(item) {
+  await outboxPut(item);
+  appendMsg(localRow(item));
+  scrollDown();
+  loadChats().then(renderList);
+  flushOutbox();
+}
 
 $('sendForm').onsubmit = async e => {
   e.preventDefault();
@@ -691,17 +729,21 @@ $('sendForm').onsubmit = async e => {
   $('msgInput').value = '';
   const replyId = replyTo?.id || null;
   clearReply();
-  const item = {
-    localId: crypto.randomUUID(), chat_id: activeChat.id, sender_id: me.id,
+  queueItem({
+    localId: crypto.randomUUID(), chat_id: activeChat.id, sender_id: me.id, kind: 'text',
     body: text.slice(0, 4000), reply_to: replyId, created: new Date().toISOString(),
     status: 'pending', attempts: 0,
-  };
-  await outboxPut(item);
-  appendMsg(localRow(item));
-  scrollDown();
-  loadChats().then(renderList);
-  flushOutbox();
+  });
 };
+
+async function queueMedia(kind, blob, mime) {
+  if (!activeChat) return;
+  queueItem({
+    localId: crypto.randomUUID(), chat_id: activeChat.id, sender_id: me.id, kind,
+    blob, mime, body: null, reply_to: null, created: new Date().toISOString(),
+    status: 'pending', attempts: 0,
+  });
+}
 
 /* ---------- الأصوات والرنين داخل التطبيق ---------- */
 let actx = null, ringInterval = null;
@@ -926,22 +968,10 @@ async function shrink(file, max = 1280) {
   return new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
 }
 async function sendImage(file) {
-  if (!activeChat || !file || !once('img', 1500)) return;
+  if (!activeChat || !file) return;
   let blob = file;
   try { blob = (await shrink(file)) || file; } catch {}
-  const ext = blob.type === 'image/png' ? 'png' : 'jpg';
-  const path = `${me.id}/img-${Date.now()}.${ext}`;
-  const { error: ue } = await sb.storage.from('media').upload(path, blob, { contentType: blob.type || 'image/jpeg' });
-  if (ue) { toast('تعذّر رفع الصورة: ' + errText(ue)); return; }
-  const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
-  const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'image', media_url: url }).select().single();
-  if (error) { toast('تعذّر الإرسال: ' + errText(error)); return; }
-  appendMsg(data);
-  scrollDown();
-  updateTicks();
-  await loadChats();
-  renderList();
-  pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: '📷 صورة' });
+  await queueMedia('image', blob, blob.type || 'image/jpeg');
 }
 $('attachBtn').onclick = () => $('imgInput').click();
 $('imgInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendImage(f); };
@@ -1209,7 +1239,7 @@ async function toggleRecord() {
     $('recBar').hidden = true;
     $('micBtn').classList.remove('rec');
     if (cancelled || !recChunks.length || dur < 600) return;
-    await sendVoice(new Blob(recChunks, { type: blobType }), blobType);
+    await queueMedia('voice', new Blob(recChunks, { type: blobType }), blobType);
   };
   recStart = Date.now();
   recorder.start();
@@ -1217,24 +1247,6 @@ async function toggleRecord() {
   $('recBar').hidden = false;
   $('recTime').textContent = '0:00';
   recTimer = setInterval(() => { $('recTime').textContent = fmtDur(Date.now() - recStart); }, 500);
-}
-
-async function sendVoice(blob, type) {
-  const ext = type.includes('mp4') ? 'm4a' : 'webm';
-  const path = `${me.id}/voice-${Date.now()}.${ext}`;
-  const { error: ue } = await sb.storage.from('media').upload(path, blob, { contentType: type.split(';')[0] });
-  if (ue) { toast('تعذّر رفع الرسالة الصوتية: ' + errText(ue)); return; }
-  const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
-  const { data, error } = await sb.from('messages').insert({
-    chat_id: activeChat.id, sender_id: me.id, kind: 'voice', media_url: url,
-  }).select().single();
-  if (error) { toast('تعذّر الإرسال: ' + errText(error)); return; }
-  pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: '🎙 رسالة صوتية' });
-  appendMsg(data);
-  scrollDown();
-  updateTicks();
-  await loadChats();
-  renderList();
 }
 
 $('micBtn').onclick = toggleRecord;

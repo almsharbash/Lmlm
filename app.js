@@ -170,6 +170,7 @@ async function start() {
   await refresh();
   subscribe();
   setupPush();
+  flushOutbox();
   if (!isInstalled() && !localStorage.getItem('bannerOff')) $('installBanner').hidden = false;
 }
 function showAuth() { $('auth').hidden = false; $('app').hidden = true; }
@@ -214,6 +215,11 @@ async function loadChats() {
     if (!last[m.chat_id]) last[m.chat_id] = m;
     const read = Number(localStorage.getItem('lr:' + m.chat_id) || 0);
     if (m.sender_id !== me.id && Date.parse(m.created_at) > read) unread[m.chat_id] = (unread[m.chat_id] || 0) + 1;
+  });
+  // الرسائل المنتظرة في قائمة الانتظار تظهر في المعاينة أيضاً
+  (await outboxAll()).forEach(p => {
+    const cur = last[p.chat_id];
+    if (!cur || p.created > cur.created_at) last[p.chat_id] = { sender_id: p.sender_id, body: p.body, kind: 'text', created_at: p.created };
   });
   chatList = (r.data || []).map(c => {
     if (c.kind === 'group') return { id: c.id, other: null, title: c.name || 'مجموعة', photo: null, info: { __group: true, name: c.name }, last: last[c.id] || null, unread: unread[c.id] || 0, isGroup: true };
@@ -428,6 +434,8 @@ async function openChat(id, title, photo, info = {}) {
     .order('created_at', { ascending: true }).limit(300);
   await loadMembers(id);
   (data || []).forEach(appendMsg);
+  // رسائل ما زالت في قائمة الانتظار (لم تصل بعد)
+  (await outboxAll()).filter(p => p.chat_id === id).forEach(p => { if (!seen.has(p.localId)) appendMsg(localRow(p)); });
   const fu = (data || []).find(m => m.sender_id !== me.id && Date.parse(m.created_at) > prevRead);
   if (fu) {
     const el = document.querySelector(`#msgs .m[data-id="${fu.id}"]`);
@@ -456,8 +464,9 @@ function appendMsg(m) {
     $('msgs').appendChild(sep);
   }
   const mine = m.sender_id === me.id;
+  const st = m._local ? (m._state || 'pending') : '';
   const div = document.createElement('div');
-  div.className = 'm ' + (mine ? 'me' : 'them');
+  div.className = 'm ' + (mine ? 'me' : 'them') + (st ? ' ' + st : '');
   div.dataset.id = m.id;
   div.dataset.body = m.body || '';
   const sender = (!mine && activeChat?.isGroup) ? `<div class="sname">${esc(membersOf[m.sender_id]?.name || 'عضو')}</div>` : '';
@@ -467,7 +476,11 @@ function appendMsg(m) {
   const rq = m.reply_to ? (msgById.get(m.reply_to) || null) : null;
   const quote = m.reply_to ? `<div class="quote"><b>${esc(rq ? (rq.sender_id === me.id ? 'أنت' : (membersOf[rq.sender_id]?.name || '')) : '')}</b>${esc(rq ? (rq.kind === 'image' ? '📷 صورة' : rq.kind === 'voice' ? '🎙 رسالة صوتية' : (rq.body || '')) : 'رسالة')}</div>` : '';
   const content = quote + sender + media;
-  div.innerHTML = `${content}<div class="rx"></div><small>${timeOf(m.created_at)}${mine ? ` <span class="tick" data-tick="${m.id}">✓</span>` : ''}</small>`;
+  const tickHtml = mine
+    ? `<span class="tick${st === 'failed' ? ' failed' : ''}" data-tick="${m.id}">${st === 'failed' ? '!' : st === 'pending' ? '🕒' : '✓'}</span>`
+    : '';
+  const retryHtml = st === 'failed' ? RETRY : '';
+  div.innerHTML = `${content}<div class="rx"></div><small>${timeOf(m.created_at)}${tickHtml}${retryHtml}</small>`;
   $('msgs').appendChild(div);
 }
 
@@ -485,17 +498,8 @@ $('btnBack').onclick = () => {
 
 $('openInfo').onclick = () => {
   if (!activeChat) return;
-  if (activeChat.isGroup) { renderGroupInfo(); return; }
-  renderDirectInfo(); return;
-  const i = activeChat.info || {};
-  $('infoBody').innerHTML = `
-    ${avatarHtml(activeChat.title, activeChat.photo, 'big')}
-    <b style="font-size:19px">${esc(activeChat.title)}</b>
-    ${i.code ? `<div class="info-line">#${esc(i.code)}</div>` : ''}
-    ${i.bio ? `<div class="info-line">${esc(i.bio)}</div>` : ''}
-    ${i.city ? `<div class="info-line">${I.pin} ${esc(i.city)}</div>` : ''}
-    ${i.link ? `<div class="info-line">${I.link} ${esc(i.link)}</div>` : ''}`;
-  $('infoModal').hidden = false;
+  if (activeChat.isGroup) renderGroupInfo();
+  else renderDirectInfo();
 };
 $('infoClose').onclick = () => { $('infoModal').hidden = true; };
 
@@ -537,6 +541,7 @@ function openSheet(id) {
   if (!m) return;
   sheetId = id;
   $('shDelete').hidden = m.sender_id !== me.id;
+  $('reactBar').hidden = !!m._local; // لا تفاعلات على رسالة لم تصل بعد
   $('sheet').hidden = false;
 }
 $('shCancel').onclick = () => { $('sheet').hidden = true; };
@@ -549,30 +554,153 @@ $('shCopy').onclick = async () => {
 $('shDelete').onclick = async () => {
   $('sheet').hidden = true;
   if (!(await ask('حذف هذه الرسالة؟'))) return;
-  const { error } = await sb.from('messages').delete().eq('id', sheetId);
-  if (error) return toast('تعذّر الحذف: ' + errText(error));
+  const m = msgById.get(sheetId);
+  if (m?._local) {
+    // رسالة لم تُرسل بعد: تُحذف من قائمة الانتظار فقط
+    await outboxDel(sheetId);
+  } else {
+    const { error } = await sb.from('messages').delete().eq('id', sheetId);
+    if (error) return toast('تعذّر الحذف: ' + errText(error));
+  }
   document.querySelector(`#msgs .m[data-id="${sheetId}"]`)?.remove();
   msgById.delete(sheetId);
 };
 
+/* ---------- قائمة الانتظار دون إنترنت (IndexedDB) ---------- */
+const RETRY = '<button type="button" class="retry">إعادة الإرسال</button>';
+let dbPromise = null, flushing = false, flushAgain = false, flushTimer = null;
+
+function outboxDb() {
+  if (!dbPromise) dbPromise = new Promise((res, rej) => {
+    const req = indexedDB.open('lmlm-outbox', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('outbox', { keyPath: 'localId' });
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+  return dbPromise;
+}
+const idbReq = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function outboxStore(mode) { return (await outboxDb()).transaction('outbox', mode).objectStore('outbox'); }
+async function outboxAll() {
+  const all = await idbReq((await outboxStore('readonly')).getAll());
+  return all.filter(i => i.sender_id === me?.id).sort((a, b) => a.created.localeCompare(b.created));
+}
+async function outboxGet(id) { return idbReq((await outboxStore('readonly')).get(id)); }
+async function outboxPut(item) { return idbReq((await outboxStore('readwrite')).put(item)); }
+async function outboxDel(id) { return idbReq((await outboxStore('readwrite')).delete(id)); }
+
+const localRow = p => ({
+  id: p.localId, chat_id: p.chat_id, sender_id: p.sender_id, kind: 'text', body: p.body,
+  reply_to: p.reply_to, created_at: p.created, _local: true, _state: p.status === 'failed' ? 'failed' : 'pending',
+});
+
+function setLocalState(id, state) {
+  const m = msgById.get(id);
+  if (m) m._state = state;
+  const el = document.querySelector(`#msgs .m[data-id="${id}"]`);
+  if (!el) return;
+  el.classList.toggle('pending', state === 'pending');
+  el.classList.toggle('failed', state === 'failed');
+  const t = el.querySelector('.tick');
+  if (t) {
+    t.textContent = state === 'failed' ? '!' : '🕒';
+    t.classList.toggle('failed', state === 'failed');
+  }
+  el.querySelector('.retry')?.remove();
+  if (state === 'failed') el.querySelector('small')?.insertAdjacentHTML('beforeend', RETRY);
+}
+
+// تحويل الرسالة المحلية إلى رسالة مؤكدة من الخادم
+function confirmLocal(row) {
+  if (!activeChat || activeChat.id !== row.chat_id) return;
+  if (!seen.has(row.id)) { appendMsg(row); return; }
+  msgById.set(row.id, row);
+  const el = document.querySelector(`#msgs .m[data-id="${row.id}"]`);
+  if (el) {
+    el.classList.remove('pending', 'failed');
+    el.querySelector('.retry')?.remove();
+    const t = el.querySelector('.tick');
+    if (t) { t.textContent = '✓'; t.classList.remove('failed'); }
+  }
+  updateTicks();
+}
+
+async function sendItem(item) {
+  setLocalState(item.localId, 'pending');
+  const { data, error } = await sb.from('messages').insert({
+    id: item.localId, chat_id: item.chat_id, sender_id: item.sender_id, kind: 'text',
+    body: item.body, reply_to: item.reply_to, created_at: item.created,
+  }).select().single();
+  // 23505 = الرسالة موجودة مسبقاً على الخادم (أُرسلت في محاولة سابقة)، فنعدّها ناجحة
+  if (error && error.code !== '23505') {
+    item.status = 'failed';
+    item.attempts = (item.attempts || 0) + 1;
+    await outboxPut(item);
+    setLocalState(item.localId, 'failed');
+    return false;
+  }
+  if (!(await outboxGet(item.localId))) return true; // حُذفت محلياً أثناء الإرسال
+  const row = data || {
+    id: item.localId, chat_id: item.chat_id, sender_id: item.sender_id, kind: 'text',
+    body: item.body, reply_to: item.reply_to, created_at: item.created,
+  };
+  await outboxDel(item.localId);
+  confirmLocal(row);
+  pushTo({ type: 'msg', chat_id: item.chat_id, title: me.name, body: item.body.slice(0, 120) });
+  return true;
+}
+
+async function flushOutbox() {
+  if (!me) return;
+  if (flushing) { flushAgain = true; return; }
+  flushing = true;
+  clearTimeout(flushTimer);
+  let sent = 0;
+  try {
+    for (const item of await outboxAll()) {
+      if (!navigator.onLine) break;
+      if (await sendItem(item)) sent++;
+    }
+  } catch (e) { console.warn('outbox', e); }
+  flushing = false;
+  if (sent) { await loadChats(); renderList(); }
+  if (flushAgain) { flushAgain = false; return flushOutbox(); }
+  const left = await outboxAll().catch(() => []);
+  if (left.length) {
+    const attempts = Math.max(1, ...left.map(i => i.attempts || 1));
+    flushTimer = setTimeout(flushOutbox, Math.min(60000, 4000 * attempts));
+  }
+}
+
+window.addEventListener('online', flushOutbox);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flushOutbox(); });
+setInterval(flushOutbox, 15000);
+
+msgsEl.addEventListener('click', e => {
+  if (e.target.closest('.retry')) { flushOutbox(); return; }
+  const im = e.target.closest('.mimg');
+  if (im) { $('lbImg').src = im.src; $('lightbox').hidden = false; }
+});
+
+function scrollToBottomIfNeeded() { scrollDown(); }
+
 $('sendForm').onsubmit = async e => {
   e.preventDefault();
-  if (!once('send', 700)) return;
   const text = $('msgInput').value.trim();
   if (!text || !activeChat) return;
   $('msgInput').value = '';
   const replyId = replyTo?.id || null;
   clearReply();
-  const { data, error } = await sb.from('messages').insert({
-    chat_id: activeChat.id, sender_id: me.id, kind: 'text', body: text.slice(0, 4000), reply_to: replyId,
-  }).select().single();
-  if (error) return toast('تعذّر الإرسال: ' + errText(error));
-  pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: text.slice(0, 120) });
-  appendMsg(data);
+  const item = {
+    localId: crypto.randomUUID(), chat_id: activeChat.id, sender_id: me.id,
+    body: text.slice(0, 4000), reply_to: replyId, created: new Date().toISOString(),
+    status: 'pending', attempts: 0,
+  };
+  await outboxPut(item);
+  appendMsg(localRow(item));
   scrollDown();
-  updateTicks();
-  await loadChats();
-  renderList();
+  loadChats().then(renderList);
+  flushOutbox();
 };
 
 /* ---------- الأصوات والرنين داخل التطبيق ---------- */
@@ -820,10 +948,6 @@ $('imgInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''
 $('lightbox').onclick = () => { $('lightbox').hidden = true; };
 msgsEl.addEventListener('contextmenu', e => e.preventDefault());
 msgsEl.addEventListener('selectstart', e => e.preventDefault());
-msgsEl.addEventListener('click', e => {
-  const im = e.target.closest('.mimg');
-  if (im) { $('lbImg').src = im.src; $('lightbox').hidden = false; }
-});
 $('reactBar').onclick = e => {
   const b = e.target.closest('[data-emo]');
   if (!b || !sheetId) return;
@@ -1051,7 +1175,8 @@ function updateTicks() {
   const readAt = readMap[other] || 0;
   document.querySelectorAll('#msgs .tick[data-tick]').forEach(t => {
     const m = msgById.get(t.dataset.tick);
-    const read = !!m && Date.parse(m.created_at) <= readAt;
+    if (!m || m._local) return; // الرسائل المنتظرة لا تُحدَّث حالة قراءتها
+    const read = Date.parse(m.created_at) <= readAt;
     t.textContent = read ? '✓✓' : '✓';
     t.classList.toggle('read', read);
   });
@@ -1430,7 +1555,8 @@ function subscribe() {
       const m = p.new;
       const viewing = !!activeChat && m.chat_id === activeChat.id && !document.hidden;
       if (viewing) {
-        appendMsg(m);
+        // إن كانت الرسالة لنا وما زالت منتظرة محلياً نؤكدها، وإلا نضيفها
+        if (seen.has(m.id)) confirmLocal(m); else appendMsg(m);
         scrollDown();
         markRead();
         updateTicks();

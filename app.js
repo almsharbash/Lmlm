@@ -513,13 +513,23 @@ function filterMsgs(q) {
 
 /* الضغط المطوّل على الرسالة */
 const msgsEl = $('msgs');
+let pressX = 0, pressY = 0;
 msgsEl.addEventListener('pointerdown', e => {
   const el = e.target.closest('.m');
   if (!el) return;
+  pressX = e.clientX; pressY = e.clientY;
   clearTimeout(pressTimer);
-  pressTimer = setTimeout(() => { pressTimer = null; openSheet(el.dataset.id); }, 450);
+  pressTimer = setTimeout(() => {
+    pressTimer = null;
+    if (navigator.vibrate) navigator.vibrate(15);
+    openSheet(el.dataset.id);
+  }, 450);
 });
-['pointerup', 'pointerleave', 'pointercancel', 'pointermove'].forEach(ev =>
+msgsEl.addEventListener('pointermove', e => {
+  if (!pressTimer) return;
+  if (Math.hypot(e.clientX - pressX, e.clientY - pressY) > 12) { clearTimeout(pressTimer); pressTimer = null; }
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
   msgsEl.addEventListener(ev, () => { clearTimeout(pressTimer); pressTimer = null; }));
 
 function openSheet(id) {

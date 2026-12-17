@@ -2259,4 +2259,34 @@ $('installBannerX').onclick = () => { $('installBanner').hidden = true; localSto
 async function installApp() {
   $('menu').hidden = true;
   if (isInstalled()) { toast('التطبيق مثبّت بالفعل.'); return; }
-  if (deferred
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    return;
+  }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  toast(ios
+    ? 'اضغط زر المشاركة في المتصفح، ثم اختر "إضافة إلى الشاشة الرئيسية".'
+    : 'من قائمة المتصفح (⋮) اختر "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".');
+}
+$('btnInstallAuth').onclick = installApp;
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+sb.auth.onAuthStateChange(event => {
+  if (event === 'SIGNED_OUT') showAuth();
+  if (event === 'PASSWORD_RECOVERY') $('newPassModal').hidden = false;
+});
+
+function fitViewport() {
+  const h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+  document.documentElement.style.setProperty('--vh', h + 'px');
+}
+fitViewport();
+window.addEventListener('resize', fitViewport);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fitViewport);
+window.addEventListener('orientationchange', () => setTimeout(fitViewport, 300));
+applyFs();
+applyTheme();
+start();

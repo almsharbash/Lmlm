@@ -128,8 +128,21 @@ svg{width:24px;height:24px;flex:none}
 .back svg{width:26px;height:26px}
 #selBar{background:var(--hd);color:#fff;height:58px;display:flex;align-items:center;gap:6px;padding:0 8px;flex:none}
 #selBar b{flex:1;font-size:17px}
+
+/* شريط الرسائل المثبتة */
+#pinBar{display:flex;align-items:center;gap:10px;background:#fff;border-bottom:1px solid var(--line);padding:8px 14px;flex:none;cursor:pointer;color:var(--hd)}
+#pinBar svg{width:18px;height:18px;color:var(--acc)}
+#pinText{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+#pinCount{background:var(--acc);color:#fff;border-radius:99px;padding:1px 8px;font-size:12px;font-weight:700}
+
+/* البحث داخل المحادثة */
 .csearch{background:#fff;padding:8px 12px;flex:none;border-bottom:1px solid var(--line)}
-.csearch input{width:100%;border:0;background:var(--bg);border-radius:12px;padding:10px 14px;font-size:15px}
+.cqrow{display:flex;align-items:center;gap:8px}
+.cqrow input{flex:1;min-width:0;width:auto;border:0;background:var(--bg);border-radius:12px;padding:10px 14px;font-size:15px}
+.cqx{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--mut);flex:none}
+.cqres{max-height:50vh;overflow:auto;margin-top:8px;background:#fff;border-radius:12px}
+.cqres .row{min-height:58px;padding:9px 12px}
+
 #msgs{flex:1;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:6px;min-height:0;background:#e9eef5}
 .day{align-self:center;background:#ffffffe6;color:#556;font-size:12px;padding:5px 12px;border-radius:9px;margin:6px 0;box-shadow:0 1px 1px #0001}
 .m{max-width:78%;padding:8px 11px 5px;border-radius:14px;background:#fff;align-self:flex-start;word-break:break-word;box-shadow:0 1px 1px #0001;font-size:calc(15px * var(--k,1));line-height:1.5;white-space:pre-wrap;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -150,7 +163,7 @@ svg{width:24px;height:24px;flex:none}
 #sendBtn{background:var(--acc)}
 @keyframes pulse{50%{opacity:.55}}
 
-/* تحديد الرسائل وإبرازها عند البحث */
+/* تحديد الرسائل وإبرازها */
 .m.sel{outline:2.5px solid var(--acc);outline-offset:1px}
 .m.hl{animation:hl 1.6s ease}
 @keyframes hl{0%,40%{box-shadow:0 0 0 4px #ffd54f}100%{box-shadow:0 1px 1px #0001}}
@@ -238,31 +251,68 @@ svg{width:24px;height:24px;flex:none}
 .tick.failed{color:#d93025}
 .retry{color:#d93025;font-size:12px;font-weight:700;margin-inline-start:6px;text-decoration:underline}
 
+/* ---------- الوضع الداكن ---------- */
 html.dark{color-scheme:dark}
 html.dark body{background:#0e1621;color:#e6edf5}
-html.dark .side,html.dark .list,html.dark .row,html.dark .srow,html.dark .sgroup,html.dark .mecard,html.dark .bottomnav,html.dark .search,html.dark .csearch,html.dark #sendForm,html.dark .sheet,html.dark .box,html.dark .menu{background:#17212b;color:#e6edf5}
-html.dark .sect{background:#17212b;color:#6ab0ff}
-html.dark .row:hover,html.dark .row.on,html.dark .srow:hover,html.dark .menu button:hover,html.dark .sheet button:hover{background:#1e2c3a}
-html.dark .row.unread{background:#1b2a3a}
+html.dark .card{background:#17212b;color:#e6edf5}
+html.dark .card input,html.dark .box input,html.dark .search input,html.dark .csearch input,html.dark .cqrow input,html.dark #sendForm input{background:#223040;color:#e6edf5;border-color:#2d3d50}
+html.dark .card h2,html.dark .box h3,html.dark .mecard .mi b,html.dark .row .nm,html.dark .srow .st{color:#e6edf5}
+html.dark .side,html.dark .list,html.dark .row,html.dark .srow,html.dark .sgroup,html.dark .mecard,html.dark .bottomnav,html.dark .search,html.dark .csearch,html.dark #sendForm,html.dark .sheet,html.dark .box,html.dark .menu,html.dark .cqres,html.dark #pinBar,html.dark .reacts,html.dark .bgprev{background:#17212b;color:#e6edf5}
+html.dark .side,html.dark .list,html.dark .bottomnav,html.dark #sendForm,html.dark .csearch,html.dark .search,html.dark .sgroup,html.dark .mecard,html.dark .sheet hr{border-color:#2d3d50}
+html.dark .sgroup,html.dark .mecard{border-bottom-color:#0e1621}
 html.dark .main,html.dark #msgs{background:#0e1621}
-html.dark .m{background:#22303f;color:#e6edf5}
-html.dark .m.me{background:#2b5278}
-html.dark .search input,html.dark .csearch input,html.dark #sendForm input,html.dark .box input{background:#223040;color:#e6edf5;border-color:#2d3d50}
-html.dark #micBtn,html.dark #attachBtn{background:#223040;color:#e6edf5}
-html.dark .day{background:#22303fcc;color:#c9d6e3}
-html.dark .sgroup,html.dark .mecard{border-color:#0e1621}
-html.dark .sheet hr{border-color:#2d3d50}
-html.dark .sheet button{color:#e6edf5}
-html.dark .menu button{color:#e6edf5}
+html.dark .topbar,html.dark .chead,html.dark #selBar{background:#0b1d3f}
+html.dark .sect{background:#17212b;color:#6ab0ff}
+html.dark .row:hover,html.dark .row.on,html.dark .srow:hover,html.dark .menu button:hover,html.dark .sheet button:hover,html.dark .cqres .row:hover{background:#1e2c3a}
+html.dark .row.unread{background:#1b2a3a}
+html.dark .row.unread .nm{color:#6ab0ff}
+html.dark .row .pv,html.dark .srow small,html.dark .mecard .mi small,html.dark .row .meta,html.dark .bglbl,html.dark .err,html.dark .info-line{color:#8fa0b3}
+html.dark .info-line{color:#c9d6e3}
+html.dark .info-line svg,html.dark .cdir svg,html.dark .menu button svg,html.dark .sheet button svg,html.dark .search .sicon,html.dark .cqx{color:#8fa0b3}
+html.dark .pv mark{background:#7a5c00;color:#fff}
+html.dark .menu{box-shadow:0 10px 30px #000a}
+html.dark .menu button,html.dark .sheet button,html.dark .srow{color:#e6edf5}
+html.dark .srow.danger,html.dark .srow.danger .st,html.dark .menu .danger,html.dark .sheet .danger{color:#ff8a80}
+html.dark .bottomnav button{color:#8fa0b3}
+html.dark .bottomnav button.on{color:#6ab0ff}
 html.dark .bottomnav button.on .pill{background:#24384f}
 html.dark .empty2{color:#9fb0c3}
 html.dark .empty2 .big{background:#1e3450}
+html.dark .empty2 b{color:#e6edf5}
+html.dark #empty{color:#9fb0c3}
+html.dark #empty img{box-shadow:0 6px 18px #000a}
+html.dark .nicon{background:#1e3450}
+html.dark .ic{box-shadow:0 0 0 1px #ffffff12 inset}
+html.dark #pinBar{color:#6ab0ff;border-bottom-color:#2d3d50}
+html.dark #pinBar svg{color:#6ab0ff}
+html.dark .day{background:#22303fcc;color:#c9d6e3}
+html.dark .m{background:#22303f;color:#e6edf5}
+html.dark .m.me{background:#2b5278;color:#eef4fb}
+html.dark .m small{color:#9fb0c3}
 html.dark .tick{color:#9fb0c3}
-html.dark .quote{background:rgba(255,255,255,.06);color:#c9d6e3}
-html.dark .row .pv,html.dark .srow small,html.dark .mecard .mi small{color:#8fa0b3}
+html.dark .tick.read{color:#6ab0ff}
+html.dark .quote{background:rgba(255,255,255,.07);color:#c9d6e3;border-color:#6ab0ff}
+html.dark .quote b,html.dark .sname,html.dark #replyBar b{color:#6ab0ff}
+html.dark #replyBar{background:#1b2a3a;border-color:#6ab0ff}
+html.dark #replyBar span{color:#8fa0b3}
 html.dark .rxi{background:#223040;border-color:#2d3d50;color:#e6edf5}
-html.dark #replyBar{background:#1b2a3a}
+html.dark #micBtn,html.dark #attachBtn{background:#223040;color:#e6edf5}
+html.dark #recBar{background:#3a1d1d;color:#ffb4ab}
+html.dark .btn.ghost,html.dark .bgpresets{background:transparent}
+html.dark .btn.ghost{background:#223040;color:#6ab0ff}
+html.dark .bar button.gray,html.dark .mini.gray{background:#3a4a5c}
+html.dark .link{color:#6ab0ff}
 html.dark .glist{background:transparent}
+html.dark .reacts{border-bottom-color:#2d3d50}
+html.dark .reacts button:hover{background:#1e2c3a}
+html.dark .rbox2{color:#e6edf5}
+html.dark .m.failed{outline-color:#ff8a80}
+html.dark .m.sel{outline-color:#6ab0ff}
+html.dark .fab{box-shadow:0 6px 16px #000a}
+html.dark .udiv{background:#2b7bd6}
+html.dark .sheet button:hover{background:#1e2c3a}
+html.dark #toast{background:#e6edf5;color:#0e1621}
+html.dark .av{box-shadow:0 0 0 1px #ffffff10 inset}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -350,7 +400,18 @@ html.dark .glist{background:transparent}
           <b id="selCount">0 محددة</b>
           <button type="button" class="ib" id="selDel" title="حذف"><span data-i="trash"></span></button>
         </div>
-        <div class="csearch" id="csearchBar" hidden><input id="cq" placeholder="بحث في المحادثة"></div>
+        <div id="pinBar" hidden title="الرسائل المثبتة">
+          <span data-i="pinChat"></span>
+          <span id="pinText"></span>
+          <b id="pinCount"></b>
+        </div>
+        <div class="csearch" id="csearchBar" hidden>
+          <div class="cqrow">
+            <input id="cq" placeholder="بحث في المحادثة">
+            <button type="button" class="cqx" id="cqClose" title="إغلاق"><span data-i="close"></span></button>
+          </div>
+          <div class="cqres" id="cqRes" hidden></div>
+        </div>
         <div id="msgs"></div>
         <div id="replyBar" hidden>
           <div class="rbox"><b id="rbName"></b><span id="rbText"></span></div>
@@ -398,6 +459,14 @@ html.dark .glist{background:transparent}
   </div>
 </div>
 
+<div class="modal" id="pinsModal" hidden>
+  <div class="box">
+    <h3>الرسائل المثبتة</h3>
+    <div id="pinsList" class="glist"></div>
+    <div class="bar"><button class="gray" id="pinsClose">إغلاق</button></div>
+  </div>
+</div>
+
 <div class="modal sheetwrap" id="sheet" hidden>
   <div class="sheet">
     <div class="reacts" id="reactBar">
@@ -406,6 +475,7 @@ html.dark .glist{background:transparent}
     </div>
     <button id="shReply"><span data-i="reply"></span>رد</button>
     <button id="shForward"><span data-i="forward"></span>إعادة توجيه</button>
+    <button id="shPin"><span data-i="pinChat"></span><span id="shPinT">تثبيت</span></button>
     <button id="shSelect"><span data-i="check"></span>تحديد</button>
     <button id="shCopy"><span data-i="copy"></span>نسخ الرسالة</button>
     <button id="shDelete" class="danger"><span data-i="trash"></span>حذف للجميع</button>
@@ -441,7 +511,7 @@ html.dark .glist{background:transparent}
       <button type="button" class="mini gray" id="bgNone">بدون خلفية</button>
     </div>
     <input type="file" id="bgFile" accept="image/*" hidden>
-    <label class="bglbl">تعتيم الصورة: <span id="bgOvVal">60</span>%</label>
+    <label class="bglbl">تعتيم الصورة: <span id="bgOvVal">30</span>%</label>
     <input type="range" id="bgOv" min="0" max="90" step="5">
     <div class="bar"><button class="gray" id="bgCancel">إلغاء</button><button id="bgSave">حفظ</button></div>
   </div>

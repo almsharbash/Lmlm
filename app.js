@@ -116,8 +116,8 @@ function snippetOf(body, q) {
   return (a ? '…' : '') + esc(s.slice(a, i)) + '<mark>' + esc(s.slice(i, i + q.length)) + '</mark>' + esc(s.slice(i + q.length, b)) + (b < s.length ? '…' : '');
 }
 
-/* ---------- خلفية المحادثة ---------- */
-// خلفيات جاهزة بدون رفع صور (تُحفظ في الخادم بالاسم grad:N)
+/* ---------- خلفية المحادثة (محفوظة على الجهاز فقط) ---------- */
+// خلفيات جاهزة مدمجة في التطبيق
 const BG_PRESETS = [
   'linear-gradient(135deg,#a1c4fd,#c2e9fb)',
   'linear-gradient(135deg,#d4fc79,#96e6a1)',
@@ -128,16 +128,45 @@ const BG_PRESETS = [
 const DEFAULT_OVERLAY = 30;
 const isDark = () => document.documentElement.classList.contains('dark');
 
-// يعيد خصائص الخلفية كأجزاء منفصلة، حتى تُطبَّق على العنصر بشكل مضمون
-function bgStyle(url, overlay) {
-  if (!url) return null;
-  if (url.startsWith('grad:')) return { image: BG_PRESETS[+url.slice(5)] || '', size: '', pos: '', repeat: '' };
-  const c = isDark() ? '14,22,33' : '233,238,245';
-  const a = (overlay ?? DEFAULT_OVERLAY) / 100;
-  return {
-    image: `linear-gradient(rgba(${c},${a}),rgba(${c},${a})), url("${url}")`,
-    size: 'cover', pos: 'center', repeat: 'no-repeat',
-  };
+// قاعدة بيانات محلية منفصلة لحفظ الخلفيات (لا تحتاج الإنترنت)
+let bgDbPromise = null;
+function bgDb() {
+  if (!bgDbPromise) bgDbPromise = new Promise((res, rej) => {
+    const req = indexedDB.open('lmlm-bg', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('bg');
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+  return bgDbPromise;
+}
+async function bgGet(key) {
+  const db = await bgDb();
+  return idbReq(db.transaction('bg').objectStore('bg').get(key));
+}
+async function bgSet(key, val) {
+  const db = await bgDb();
+  return idbReq(db.transaction('bg', 'readwrite').objectStore('bg').put(val, key));
+}
+async function bgDel(key) {
+  const db = await bgDb();
+  return idbReq(db.transaction('bg', 'readwrite').objectStore('bg').delete(key));
+}
+// المفتاح يضم معرّف المستخدم والمحادثة، حتى لا تختلط الخلفيات بين الحسابات
+const bgKey = chatId => `${me.id}:${chatId}`;
+
+// يحوّل سجل الخلفية إلى خصائص CSS جاهزة للتطبيق
+function bgStyleOf(p) {
+  if (!p) return null;
+  if (p.kind === 'grad') return { image: BG_PRESETS[p.idx] || '', size: '', pos: '', repeat: '' };
+  if (p.kind === 'img' && p.objUrl) {
+    const c = isDark() ? '14,22,33' : '233,238,245';
+    const a = (p.overlay ?? DEFAULT_OVERLAY) / 100;
+    return {
+      image: `linear-gradient(rgba(${c},${a}),rgba(${c},${a})), url("${p.objUrl}")`,
+      size: 'cover', pos: 'center', repeat: 'no-repeat',
+    };
+  }
+  return null;
 }
 function applyStyle(el, s) {
   el.style.backgroundImage = s?.image || '';
@@ -146,17 +175,11 @@ function applyStyle(el, s) {
   el.style.backgroundRepeat = s?.repeat || '';
 }
 function applyChatBg() {
-  applyStyle($('msgs'), chatPref?.bg_url ? bgStyle(chatPref.bg_url, chatPref.bg_overlay) : null);
+  applyStyle($('msgs'), bgStyleOf(chatPref));
 }
-
-// التحقق من أن رابط الصورة يفتح فعلاً
-function imageLoads(url) {
-  return new Promise(res => {
-    const im = new Image();
-    im.onload = () => res(true);
-    im.onerror = () => res(false);
-    im.src = url;
-  });
+function releaseChatBg() {
+  if (chatPref?.objUrl) URL.revokeObjectURL(chatPref.objUrl);
+  chatPref = null;
 }
 
 let me = null, tab = 'chats', activeChat = null;
@@ -171,7 +194,7 @@ let typingShowing = false;
 let searchResults = null, searchTimer = null;
 let selectMode = false;
 const selected = new Set();
-let chatPref = null;   // خلفية المحادثة الحالية للمستخدم
+let chatPref = null;   // خلفية المحادثة الحالية على هذا الجهاز
 let bgDraft = null;
 
 /* ---------- الدخول والتسجيل ---------- */
@@ -571,7 +594,7 @@ async function openChat(id, title, photo, info = {}, focusId = null, focusAt = n
   seen.clear();
   msgById.clear();
   lastDay = '';
-  chatPref = null;
+  releaseChatBg();
   applyChatBg();
   loadChatPref(id);
   const prevRead = Number(localStorage.getItem('lr:' + id) || 0);
@@ -607,38 +630,45 @@ async function openChat(id, title, photo, info = {}, focusId = null, focusAt = n
   if (focusId) focusMsg(focusId);
 }
 
-/* ---------- تحميل خلفية المحادثة من الخادم ---------- */
+/* ---------- تحميل خلفية المحادثة من الجهاز ---------- */
 async function loadChatPref(chatId) {
-  const { data, error } = await sb.from('chat_prefs').select('bg_url, bg_overlay')
-    .eq('user_id', me.id).eq('chat_id', chatId).maybeSingle();
-  if (error) console.warn('chat_prefs', error);
+  let rec = null;
+  try { rec = await bgGet(bgKey(chatId)); } catch (e) { console.warn('bg', e); }
   if (!activeChat || activeChat.id !== chatId) return; // تغيّرت المحادثة أثناء التحميل
-  chatPref = data || null;
+  if (rec?.kind === 'img' && rec.blob) rec.objUrl = URL.createObjectURL(rec.blob);
+  chatPref = rec || null;
   applyChatBg();
 }
 
 function openBgModal() {
   $('chatSheet').hidden = true;
+  const cur = chatPref;
   bgDraft = {
-    bg_url: chatPref?.bg_url || null,
-    bg_overlay: chatPref?.bg_overlay ?? DEFAULT_OVERLAY,
+    kind: cur?.kind || null,
+    idx: cur?.kind === 'grad' ? cur.idx : 0,
     blob: null,
-    previewUrl: null,
+    previewUrl: cur?.kind === 'img' ? cur.objUrl : null,
+    overlay: cur?.overlay ?? DEFAULT_OVERLAY,
   };
-  $('bgOv').value = bgDraft.bg_overlay;
-  $('bgOvVal').textContent = bgDraft.bg_overlay;
+  $('bgOv').value = bgDraft.overlay;
+  $('bgOvVal').textContent = bgDraft.overlay;
   $('bgPresets').innerHTML = BG_PRESETS.map((g, i) =>
     `<button type="button" data-preset="${i}" style="background:${g}" aria-label="خلفية ${i + 1}"></button>`).join('');
   refreshBgPreview();
   $('bgModal').hidden = false;
 }
 
+function draftStyle() {
+  if (!bgDraft.kind) return null;
+  if (bgDraft.kind === 'grad') return bgStyleOf({ kind: 'grad', idx: bgDraft.idx });
+  return bgStyleOf({ kind: 'img', objUrl: bgDraft.previewUrl, overlay: bgDraft.overlay });
+}
+
 function refreshBgPreview() {
-  const url = bgDraft.previewUrl || bgDraft.bg_url;
   $('bgPreview').style.backgroundColor = '#e9eef5';
-  applyStyle($('bgPreview'), bgStyle(url, bgDraft.bg_overlay));
+  applyStyle($('bgPreview'), draftStyle());
   document.querySelectorAll('#bgPresets button').forEach(b =>
-    b.classList.toggle('on', !bgDraft.previewUrl && bgDraft.bg_url === 'grad:' + b.dataset.preset));
+    b.classList.toggle('on', bgDraft.kind === 'grad' && bgDraft.idx === +b.dataset.preset));
 }
 
 $('csBg').onclick = openBgModal;
@@ -646,7 +676,10 @@ $('bgCancel').onclick = () => { $('bgModal').hidden = true; };
 $('bgPresets').onclick = e => {
   const b = e.target.closest('[data-preset]');
   if (!b) return;
-  bgDraft = { ...bgDraft, bg_url: 'grad:' + b.dataset.preset, blob: null, previewUrl: null };
+  bgDraft.kind = 'grad';
+  bgDraft.idx = +b.dataset.preset;
+  bgDraft.blob = null;
+  bgDraft.previewUrl = null;
   refreshBgPreview();
 };
 $('bgPick').onclick = () => $('bgFile').click();
@@ -656,46 +689,42 @@ $('bgFile').onchange = async e => {
   if (!f) return;
   let blob = f;
   try { blob = (await shrink(f, 1600)) || f; } catch {}
-  bgDraft = { ...bgDraft, bg_url: 'custom', blob, previewUrl: URL.createObjectURL(blob) };
+  bgDraft.kind = 'img';
+  bgDraft.blob = blob;
+  bgDraft.previewUrl = URL.createObjectURL(blob);
   refreshBgPreview();
 };
 $('bgNone').onclick = () => {
-  bgDraft = { ...bgDraft, bg_url: null, blob: null, previewUrl: null };
+  bgDraft.kind = null;
+  bgDraft.blob = null;
+  bgDraft.previewUrl = null;
   refreshBgPreview();
 };
 $('bgOv').oninput = e => {
-  bgDraft.bg_overlay = +e.target.value;
-  $('bgOvVal').textContent = bgDraft.bg_overlay;
+  bgDraft.overlay = +e.target.value;
+  $('bgOvVal').textContent = bgDraft.overlay;
   refreshBgPreview();
 };
 $('bgSave').onclick = async () => {
-  if (!activeChat || !once('bgsave', 2000)) return;
-  let url = bgDraft.bg_url;
-
-  if (bgDraft.blob) {
-    const path = `${me.id}/bg-${activeChat.id}-${Date.now()}.jpg`;
-    const { error: ue } = await sb.storage.from('media').upload(path, bgDraft.blob, { contentType: 'image/jpeg' });
-    if (ue) return toast('تعذّر رفع الصورة: ' + errText(ue));
-    url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
-    // نتأكد أن الرابط يفتح فعلاً قبل الحفظ، حتى لا تُحفظ خلفية لا تظهر
-    if (!(await imageLoads(url))) {
-      return toast('رُفعت الصورة لكن رابطها لا يفتح. تحقق من أن مجلد media في Supabase عام (Public)');
-    }
+  if (!activeChat || !once('bgsave', 1000)) return;
+  const key = bgKey(activeChat.id);
+  const d = bgDraft;
+  let rec = null;
+  if (d.kind === 'grad') rec = { kind: 'grad', idx: d.idx, overlay: d.overlay };
+  else if (d.kind === 'img') {
+    const blob = d.blob || chatPref?.blob;   // نحتفظ بالصورة السابقة إن لم تُغيَّر
+    if (blob) rec = { kind: 'img', blob, overlay: d.overlay };
   }
-
-  const { error } = await sb.from('chat_prefs').upsert(
-    { user_id: me.id, chat_id: activeChat.id, bg_url: url, bg_overlay: bgDraft.bg_overlay, updated_at: new Date().toISOString() },
-    { onConflict: 'user_id,chat_id' });
-  if (error) return toast('تعذّر الحفظ: ' + errText(error));
-
-  // قراءة مباشرة للتأكد من أن الحفظ تم فعلاً في قاعدة البيانات
-  const { data: check } = await sb.from('chat_prefs').select('bg_url').eq('user_id', me.id).eq('chat_id', activeChat.id).maybeSingle();
-  if (!check) return toast('لم يُحفظ الإعداد في قاعدة البيانات، تحقق من جدول chat_prefs وسياساته');
-
-  chatPref = url ? { bg_url: url, bg_overlay: bgDraft.bg_overlay } : null;
+  try {
+    if (rec) await bgSet(key, rec); else await bgDel(key);
+  } catch (e) {
+    return toast('تعذّر الحفظ على الجهاز: ' + errText(e));
+  }
+  releaseChatBg();
+  if (rec) chatPref = { ...rec, objUrl: rec.kind === 'img' ? URL.createObjectURL(rec.blob) : null };
   applyChatBg();
   $('bgModal').hidden = true;
-  toast('تم حفظ الخلفية');
+  toast('تم حفظ الخلفية على هذا الجهاز');
 };
 
 function focusMsg(id) {

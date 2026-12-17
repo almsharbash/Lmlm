@@ -125,16 +125,38 @@ const BG_PRESETS = [
   'linear-gradient(135deg,#fddb92,#d1fdff)',
   'linear-gradient(135deg,#2b5876,#4e4376)',
 ];
-function bgCss(url, overlay, dark) {
-  if (!url) return '';
-  if (url.startsWith('grad:')) return BG_PRESETS[+url.slice(5)] || '';
-  const c = dark ? '14,22,33' : '233,238,245';
-  const a = (overlay ?? 60) / 100;
-  return `linear-gradient(rgba(${c},${a}),rgba(${c},${a})) center/cover no-repeat url("${url}")`;
-}
+const DEFAULT_OVERLAY = 30;
 const isDark = () => document.documentElement.classList.contains('dark');
+
+// يعيد خصائص الخلفية كأجزاء منفصلة، حتى تُطبَّق على العنصر بشكل مضمون
+function bgStyle(url, overlay) {
+  if (!url) return null;
+  if (url.startsWith('grad:')) return { image: BG_PRESETS[+url.slice(5)] || '', size: '', pos: '', repeat: '' };
+  const c = isDark() ? '14,22,33' : '233,238,245';
+  const a = (overlay ?? DEFAULT_OVERLAY) / 100;
+  return {
+    image: `linear-gradient(rgba(${c},${a}),rgba(${c},${a})), url("${url}")`,
+    size: 'cover', pos: 'center', repeat: 'no-repeat',
+  };
+}
+function applyStyle(el, s) {
+  el.style.backgroundImage = s?.image || '';
+  el.style.backgroundSize = s?.size || '';
+  el.style.backgroundPosition = s?.pos || '';
+  el.style.backgroundRepeat = s?.repeat || '';
+}
 function applyChatBg() {
-  $('msgs').style.background = chatPref?.bg_url ? bgCss(chatPref.bg_url, chatPref.bg_overlay, isDark()) : '';
+  applyStyle($('msgs'), chatPref?.bg_url ? bgStyle(chatPref.bg_url, chatPref.bg_overlay) : null);
+}
+
+// التحقق من أن رابط الصورة يفتح فعلاً
+function imageLoads(url) {
+  return new Promise(res => {
+    const im = new Image();
+    im.onload = () => res(true);
+    im.onerror = () => res(false);
+    im.src = url;
+  });
 }
 
 let me = null, tab = 'chats', activeChat = null;
@@ -587,8 +609,9 @@ async function openChat(id, title, photo, info = {}, focusId = null, focusAt = n
 
 /* ---------- تحميل خلفية المحادثة من الخادم ---------- */
 async function loadChatPref(chatId) {
-  const { data } = await sb.from('chat_prefs').select('bg_url, bg_overlay')
+  const { data, error } = await sb.from('chat_prefs').select('bg_url, bg_overlay')
     .eq('user_id', me.id).eq('chat_id', chatId).maybeSingle();
+  if (error) console.warn('chat_prefs', error);
   if (!activeChat || activeChat.id !== chatId) return; // تغيّرت المحادثة أثناء التحميل
   chatPref = data || null;
   applyChatBg();
@@ -598,7 +621,7 @@ function openBgModal() {
   $('chatSheet').hidden = true;
   bgDraft = {
     bg_url: chatPref?.bg_url || null,
-    bg_overlay: chatPref?.bg_overlay ?? 60,
+    bg_overlay: chatPref?.bg_overlay ?? DEFAULT_OVERLAY,
     blob: null,
     previewUrl: null,
   };
@@ -612,7 +635,8 @@ function openBgModal() {
 
 function refreshBgPreview() {
   const url = bgDraft.previewUrl || bgDraft.bg_url;
-  $('bgPreview').style.background = bgCss(url, bgDraft.bg_overlay, isDark()) || '#e9eef5';
+  $('bgPreview').style.backgroundColor = '#e9eef5';
+  applyStyle($('bgPreview'), bgStyle(url, bgDraft.bg_overlay));
   document.querySelectorAll('#bgPresets button').forEach(b =>
     b.classList.toggle('on', !bgDraft.previewUrl && bgDraft.bg_url === 'grad:' + b.dataset.preset));
 }
@@ -647,16 +671,27 @@ $('bgOv').oninput = e => {
 $('bgSave').onclick = async () => {
   if (!activeChat || !once('bgsave', 2000)) return;
   let url = bgDraft.bg_url;
+
   if (bgDraft.blob) {
     const path = `${me.id}/bg-${activeChat.id}-${Date.now()}.jpg`;
     const { error: ue } = await sb.storage.from('media').upload(path, bgDraft.blob, { contentType: 'image/jpeg' });
     if (ue) return toast('تعذّر رفع الصورة: ' + errText(ue));
     url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+    // نتأكد أن الرابط يفتح فعلاً قبل الحفظ، حتى لا تُحفظ خلفية لا تظهر
+    if (!(await imageLoads(url))) {
+      return toast('رُفعت الصورة لكن رابطها لا يفتح. تحقق من أن مجلد media في Supabase عام (Public)');
+    }
   }
+
   const { error } = await sb.from('chat_prefs').upsert(
     { user_id: me.id, chat_id: activeChat.id, bg_url: url, bg_overlay: bgDraft.bg_overlay, updated_at: new Date().toISOString() },
     { onConflict: 'user_id,chat_id' });
   if (error) return toast('تعذّر الحفظ: ' + errText(error));
+
+  // قراءة مباشرة للتأكد من أن الحفظ تم فعلاً في قاعدة البيانات
+  const { data: check } = await sb.from('chat_prefs').select('bg_url').eq('user_id', me.id).eq('chat_id', activeChat.id).maybeSingle();
+  if (!check) return toast('لم يُحفظ الإعداد في قاعدة البيانات، تحقق من جدول chat_prefs وسياساته');
+
   chatPref = url ? { bg_url: url, bg_overlay: bgDraft.bg_overlay } : null;
   applyChatBg();
   $('bgModal').hidden = true;

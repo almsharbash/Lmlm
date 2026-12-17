@@ -117,7 +117,6 @@ function snippetOf(body, q) {
 }
 
 /* ---------- خلفية المحادثة (محفوظة على الجهاز فقط) ---------- */
-// خلفيات جاهزة مدمجة في التطبيق
 const BG_PRESETS = [
   'linear-gradient(135deg,#a1c4fd,#c2e9fb)',
   'linear-gradient(135deg,#d4fc79,#96e6a1)',
@@ -182,6 +181,73 @@ function releaseChatBg() {
   chatPref = null;
 }
 
+/* ---------- الرسائل المثبتة (محفوظة على الجهاز) ---------- */
+const pinKey = chatId => `pins:${me.id}:${chatId}`;
+function getPins(chatId) {
+  try { return JSON.parse(localStorage.getItem(pinKey(chatId)) || '[]'); } catch { return []; }
+}
+function setPins(chatId, arr) {
+  localStorage.setItem(pinKey(chatId), JSON.stringify(arr.slice(0, 20)));
+}
+const pinPreview = m => m.kind === 'image' ? '📷 صورة' : m.kind === 'voice' ? '🎙 رسالة صوتية' : (m.body || '');
+
+function togglePin(m) {
+  if (!activeChat) return;
+  const pins = getPins(activeChat.id);
+  const i = pins.findIndex(p => p.id === m.id);
+  if (i >= 0) pins.splice(i, 1);
+  else pins.unshift({ id: m.id, at: m.created_at, text: pinPreview(m).slice(0, 120) });
+  setPins(activeChat.id, pins);
+  renderPinBar();
+  toast(i >= 0 ? 'تم إلغاء التثبيت' : 'تم تثبيت الرسالة');
+}
+
+function renderPinBar() {
+  const pins = activeChat ? getPins(activeChat.id) : [];
+  $('pinBar').hidden = !pins.length;
+  if (!pins.length) return;
+  $('pinText').textContent = pins[0].text;
+  $('pinCount').textContent = pins.length > 1 ? pins.length : '';
+}
+
+function openPins() {
+  if (!activeChat) return;
+  const pins = getPins(activeChat.id);
+  $('pinsList').innerHTML = pins.map(p => `
+    <div class="row" data-pin-go="${p.id}" data-pin-at="${p.at}">
+      <div class="info">
+        <div class="pv" style="white-space:normal">${esc(p.text)}</div>
+        <small style="color:var(--mut)">${dayLabel(p.at)} ${timeOf(p.at)}</small>
+      </div>
+      <button type="button" class="mini gray" data-pin-del="${p.id}">إزالة</button>
+    </div>`).join('')
+    || emptyHtml(I.pinChat, 'لا توجد رسائل مثبتة', 'ثبّت رسالة من قائمة خياراتها بالضغط المطوّل');
+  $('pinsModal').hidden = false;
+}
+$('pinBar').onclick = openPins;
+$('pinsClose').onclick = () => { $('pinsModal').hidden = true; };
+$('pinsList').onclick = e => {
+  if (!activeChat) return;
+  const del = e.target.closest('[data-pin-del]');
+  if (del) {
+    setPins(activeChat.id, getPins(activeChat.id).filter(p => p.id !== del.dataset.pinDel));
+    renderPinBar();
+    openPins();
+    return;
+  }
+  const go = e.target.closest('[data-pin-go]');
+  if (go) { $('pinsModal').hidden = true; jumpTo(go.dataset.pinGo, go.dataset.pinAt); }
+};
+
+// الانتقال إلى رسالة: إن كانت ظاهرة نمرّر إليها، وإلا نحمّل نافذة حولها
+function jumpTo(id, at) {
+  if (!activeChat) return;
+  if (document.querySelector(`#msgs .m[data-id="${id}"]`)) return focusMsg(id);
+  if (!at) return toast('تعذّر العثور على الرسالة');
+  const c = activeChat;
+  openChat(c.id, c.title, c.photo, c.info, id, at);
+}
+
 let me = null, tab = 'chats', activeChat = null;
 let membersOf = {}, reactMap = {}, reactSub = null, gMode = 'new', gChatId = null;
 let chatList = [], contactList = [], requestList = [];
@@ -196,6 +262,7 @@ let selectMode = false;
 const selected = new Set();
 let chatPref = null;   // خلفية المحادثة الحالية على هذا الجهاز
 let bgDraft = null;
+let cqTimer = null;
 
 /* ---------- الدخول والتسجيل ---------- */
 let mode = 'login';
@@ -410,7 +477,7 @@ function renderList() {
       </div>`).join('') || emptyHtml(I.userPlus, 'لا توجد طلبات', 'ستظهر هنا طلبات الصداقة الواردة');
   }
   if (tab === 'chats' && (showArchived || (cmeta().arch || []).length)) html = archRow() + html;
-  if (tab === 'requests' || tab === 'blocked') html = '<div class="row" data-back="1"><b style="color:#0a2a66">‹ رجوع إلى الإعدادات</b></div>' + html;
+  if (tab === 'requests' || tab === 'blocked') html = '<div class="row" data-back="1"><b style="color:var(--hd)">‹ رجوع إلى الإعدادات</b></div>' + html;
   $('list').innerHTML = html;
 }
 
@@ -419,7 +486,7 @@ document.querySelectorAll('.bottomnav button').forEach(b => {
   b.onclick = () => { tab = b.dataset.tab; renderList(); if (tab === 'calls') refreshCalls(); };
 });
 
-/* البحث */
+/* البحث في القائمة */
 $('btnSearchTop').onclick = () => {
   $('searchBar').hidden = !$('searchBar').hidden;
   if (!$('searchBar').hidden) $('search').focus();
@@ -573,7 +640,7 @@ async function loadLatest(chatId) {
   return (data || []).reverse();
 }
 
-// نافذة حول رسالة معيّنة (للانتقال من البحث إلى رسالة قديمة)
+// نافذة حول رسالة معيّنة (للانتقال من البحث أو المثبتات إلى رسالة قديمة)
 async function loadWindow(chatId, focusAt) {
   const [before, after] = await Promise.all([
     sb.from('messages').select('*').eq('chat_id', chatId).lte('created_at', focusAt)
@@ -606,8 +673,8 @@ async function openChat(id, title, photo, info = {}, focusId = null, focusAt = n
   $('cAv').innerHTML = avatarHtml(title, photo, 'small');
   $('cSub').textContent = info?.__group ? 'مجموعة' : presenceText(activeChat.lastSeen);
   $('msgs').innerHTML = '';
-  $('csearchBar').hidden = true;
-  $('cq').value = '';
+  closeCqSearch();
+  renderPinBar();
   const data = focusAt ? await loadWindow(id, focusAt) : await loadLatest(id);
   await loadMembers(id);
   data.forEach(appendMsg);
@@ -727,6 +794,51 @@ $('bgSave').onclick = async () => {
   toast('تم حفظ الخلفية على هذا الجهاز');
 };
 
+/* ---------- البحث داخل المحادثة ---------- */
+function closeCqSearch() {
+  clearTimeout(cqTimer);
+  $('cq').value = '';
+  $('cqRes').hidden = true;
+  $('cqRes').innerHTML = '';
+  $('csearchBar').hidden = true;
+}
+$('csSearch').onclick = () => { $('chatSheet').hidden = true; $('csearchBar').hidden = false; $('cq').focus(); };
+$('cqClose').onclick = closeCqSearch;
+
+$('cq').oninput = e => {
+  const q = e.target.value.trim();
+  clearTimeout(cqTimer);
+  if (q.length < 2) { $('cqRes').hidden = true; return; }
+  cqTimer = setTimeout(() => runChatSearch(q), 300);
+};
+
+async function runChatSearch(q) {
+  if (!activeChat) return;
+  const chatId = activeChat.id;
+  const pat = `%${q.replace(/[%_\\]/g, s => '\\' + s)}%`;
+  const { data, error } = await sb.from('messages')
+    .select('id, body, kind, created_at')
+    .eq('chat_id', chatId).ilike('body', pat)
+    .order('created_at', { ascending: false }).limit(50);
+  // تجاهل النتائج إن تغيّر النص أو المحادثة أثناء الانتظار
+  if (error || !activeChat || activeChat.id !== chatId || $('cq').value.trim() !== q) return;
+  const box = $('cqRes');
+  box.innerHTML = (data || []).map(m => `
+    <div class="row" data-cq-id="${m.id}" data-cq-at="${m.created_at}">
+      <div class="info"><div class="pv" style="white-space:normal">${snippetOf(m.body, q)}</div></div>
+      <div class="meta"><span>${dayLabel(m.created_at)} ${timeOf(m.created_at)}</span></div>
+    </div>`).join('') || `<div class="empty2"><span>لا توجد نتائج</span></div>`;
+  box.hidden = false;
+}
+
+$('cqRes').onclick = e => {
+  const r = e.target.closest('[data-cq-id]');
+  if (!r) return;
+  const id = r.dataset.cqId, at = r.dataset.cqAt;
+  $('cqRes').hidden = true;
+  jumpTo(id, at);
+};
+
 function focusMsg(id) {
   const el = document.querySelector(`#msgs .m[data-id="${id}"]`);
   if (!el) return scrollDown();
@@ -811,13 +923,6 @@ $('btnChatSearch').onclick = () => { $('chatSheet').hidden = false; };
 $('csCancel').onclick = () => { $('chatSheet').hidden = true; };
 $('chatSheet').onclick = e => { if (e.target === $('chatSheet')) $('chatSheet').hidden = true; };
 $('csInfo').onclick = () => { $('chatSheet').hidden = true; $('openInfo').click(); };
-$('csSearch').onclick = () => { $('chatSheet').hidden = true; $('csearchBar').hidden = false; $('cq').focus(); };
-$('cq').oninput = e => filterMsgs(e.target.value.trim().toLowerCase());
-function filterMsgs(q) {
-  document.querySelectorAll('#msgs .m').forEach(el => {
-    el.hidden = !!q && !el.dataset.body.toLowerCase().includes(q);
-  });
-}
 
 /* ---------- تحديد عدة رسائل وحذفها ---------- */
 function enterSelect(id) {
@@ -888,10 +993,20 @@ function openSheet(id) {
   sheetId = id;
   $('shDelete').hidden = m.sender_id !== me.id;
   $('reactBar').hidden = !!m._local; // لا تفاعلات على رسالة لم تصل بعد
+  $('shPin').hidden = !!m._local;    // لا تثبيت لرسالة لم تُرسل بعد
+  if (!m._local) {
+    const pinned = activeChat && getPins(activeChat.id).some(p => p.id === m.id);
+    $('shPinT').textContent = pinned ? 'إلغاء التثبيت' : 'تثبيت';
+  }
   $('sheet').hidden = false;
 }
 $('shCancel').onclick = () => { $('sheet').hidden = true; };
 $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').hidden = true; };
+$('shPin').onclick = () => {
+  $('sheet').hidden = true;
+  const m = msgById.get(sheetId);
+  if (m) togglePin(m);
+};
 $('shSelect').onclick = () => {
   $('sheet').hidden = true;
   if (sheetId) enterSelect(sheetId);
@@ -914,6 +1029,14 @@ $('shDelete').onclick = async () => {
   }
   document.querySelector(`#msgs .m[data-id="${sheetId}"]`)?.remove();
   msgById.delete(sheetId);
+  // إزالة الرسالة من المثبتات إن كانت مثبتة
+  if (activeChat) {
+    const pins = getPins(activeChat.id);
+    if (pins.some(p => p.id === sheetId)) {
+      setPins(activeChat.id, pins.filter(p => p.id !== sheetId));
+      renderPinBar();
+    }
+  }
 };
 
 /* ---------- قائمة الانتظار دون إنترنت (IndexedDB) ---------- */
@@ -1515,7 +1638,7 @@ function applyTheme() {
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.classList.toggle('dark', dark);
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = dark ? '#0e1621' : '#0a2a66';
+  if (m) m.content = dark ? '#0b1d3f' : '#0a2a66';
   applyChatBg();
 }
 function cycleTheme() {
@@ -1523,6 +1646,8 @@ function cycleTheme() {
   localStorage.setItem('theme', order[(order.indexOf(themeLevel()) + 1) % order.length]);
   applyTheme();
 }
+// يتابع تغيّر إعداد الجهاز إذا كان الوضع "حسب الجهاز"
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (themeLevel() === 'system') applyTheme(); });
 
 /* ---------- استعادة كلمة المرور ---------- */
 $('forgot').onclick = async () => {

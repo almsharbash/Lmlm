@@ -152,16 +152,45 @@ svg{width:24px;height:24px;flex:none}
 .tick{margin-inline-start:4px;color:#7a8698;font-weight:700}
 .tick.read{color:var(--acc)}
 .m audio{width:230px;max-width:100%;height:40px;margin-top:2px}
+
+/* الرسالة الصوتية بأسلوب واتساب */
+.vm{display:flex;align-items:center;gap:8px;min-width:240px;padding:2px 0}
+.vmav{position:relative;flex:none}
+.vmav .av{width:46px;height:46px;font-size:17px}
+.vmmic{position:absolute;bottom:-3px;inset-inline-start:-2px;width:18px;height:18px;border-radius:50%;background:#fff;color:var(--acc);display:flex;align-items:center;justify-content:center;box-shadow:0 1px 2px #0002}
+.vmmic svg{width:12px;height:12px}
+.vmplay{width:34px;height:34px;flex:none;display:flex;align-items:center;justify-content:center;color:#7a8698}
+.vmplay svg{width:24px;height:24px}
+.wave{flex:1;display:flex;align-items:center;gap:2px;height:30px;cursor:pointer;min-width:90px}
+.wave i{display:block;width:3px;border-radius:2px;background:#b4bdc9;flex:none}
+.wave i.on{background:var(--acc)}
+.dur{font-size:12px;color:#7a8698;direction:ltr;min-width:34px;text-align:end}
+
+/* مرفق ملف */
+.fbox{display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px;background:#f1f5fb;color:var(--txt);text-decoration:none;min-width:200px}
+.fbox .fico{width:38px;height:38px;border-radius:10px;background:#7c5cd6;color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.fbox .fico svg{width:20px;height:20px}
+.fbox .fname{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+
+.m.me .tick.read{color:var(--acc)}
 #recBar{display:flex;align-items:center;gap:10px;background:#fdecea;color:#b71c1c;padding:9px 14px;font-size:14px;flex:none}
 #recBar button{margin-inline-start:auto;background:#b71c1c;color:#fff;border-radius:14px;padding:6px 12px}
-#sendForm{display:flex;align-items:center;gap:8px;padding:8px 10px;overflow:hidden;background:#fff;flex:none;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+#sendForm{display:flex;align-items:center;gap:6px;padding:8px 8px;overflow:hidden;background:#fff;flex:none;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
 #sendForm input{flex:1;min-width:0;width:100%;border:0;background:var(--bg);border-radius:22px;padding:11px 16px;font-size:15px;user-select:text}
-.round{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;color:#fff}
+.round{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;color:#fff}
 .round svg{width:22px;height:22px}
-#micBtn{background:var(--bg);color:var(--hd)}
+#attachBtn{background:var(--bg);color:var(--hd)}
+#camBtn{background:var(--bg);color:var(--hd)}
+#micBtn{background:var(--acc);color:#fff}
 #micBtn.rec{background:#d93025;color:#fff;animation:pulse 1s infinite}
 #sendBtn{background:var(--acc)}
 @keyframes pulse{50%{opacity:.55}}
+
+/* ورقة المرفقات */
+.attachsheet .ag{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:14px 12px}
+.attachsheet .ag button{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 4px;border-radius:14px;font-size:14px;text-align:center;width:auto}
+.attachsheet .ag button:hover{background:#f2f6fc}
+.attachsheet .ic{width:52px;height:52px;border-radius:50%}
 
 /* تحديد الرسائل وإبرازها */
 .m.sel{outline:2.5px solid var(--acc);outline-offset:1px}
@@ -231,7 +260,6 @@ svg{width:24px;height:24px;flex:none}
 .glist{max-height:45vh;overflow:auto}
 .grow{display:flex;align-items:center;gap:10px;padding:8px 2px;font-size:15px}
 .grow2{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:15px}
-#attachBtn{background:var(--bg);color:var(--hd)}
 #lightbox{position:fixed;inset:0;background:#000e;z-index:45;display:flex;align-items:center;justify-content:center}
 #lightbox img{max-width:96vw;max-height:90vh;border-radius:8px}
 #replyBar{display:flex;align-items:center;gap:8px;background:#f1f5fb;border-inline-start:4px solid var(--acc);padding:8px 10px;flex:none}
@@ -263,10 +291,10 @@ html.dark .sgroup,html.dark .mecard{border-bottom-color:#0e1621}
 html.dark .main,html.dark #msgs{background:#0e1621}
 html.dark .topbar,html.dark .chead,html.dark #selBar{background:#0b1d3f}
 html.dark .sect{background:#17212b;color:#6ab0ff}
-html.dark .row:hover,html.dark .row.on,html.dark .srow:hover,html.dark .menu button:hover,html.dark .sheet button:hover,html.dark .cqres .row:hover{background:#1e2c3a}
+html.dark .row:hover,html.dark .row.on,html.dark .srow:hover,html.dark .menu button:hover,html.dark .sheet button:hover,html.dark .cqres .row:hover,html.dark .attachsheet .ag button:hover{background:#1e2c3a}
 html.dark .row.unread{background:#1b2a3a}
 html.dark .row.unread .nm{color:#6ab0ff}
-html.dark .row .pv,html.dark .srow small,html.dark .mecard .mi small,html.dark .row .meta,html.dark .bglbl,html.dark .err,html.dark .info-line{color:#8fa0b3}
+html.dark .row .pv,html.dark .srow small,html.dark .mecard .mi small,html.dark .row .meta,html.dark .bglbl,html.dark .err{color:#8fa0b3}
 html.dark .info-line{color:#c9d6e3}
 html.dark .info-line svg,html.dark .cdir svg,html.dark .menu button svg,html.dark .sheet button svg,html.dark .search .sicon,html.dark .cqx{color:#8fa0b3}
 html.dark .pv mark{background:#7a5c00;color:#fff}
@@ -282,7 +310,6 @@ html.dark .empty2 b{color:#e6edf5}
 html.dark #empty{color:#9fb0c3}
 html.dark #empty img{box-shadow:0 6px 18px #000a}
 html.dark .nicon{background:#1e3450}
-html.dark .ic{box-shadow:0 0 0 1px #ffffff12 inset}
 html.dark #pinBar{color:#6ab0ff;border-bottom-color:#2d3d50}
 html.dark #pinBar svg{color:#6ab0ff}
 html.dark .day{background:#22303fcc;color:#c9d6e3}
@@ -296,16 +323,19 @@ html.dark .quote b,html.dark .sname,html.dark #replyBar b{color:#6ab0ff}
 html.dark #replyBar{background:#1b2a3a;border-color:#6ab0ff}
 html.dark #replyBar span{color:#8fa0b3}
 html.dark .rxi{background:#223040;border-color:#2d3d50;color:#e6edf5}
-html.dark #micBtn,html.dark #attachBtn{background:#223040;color:#e6edf5}
+html.dark #attachBtn,html.dark #camBtn{background:#223040;color:#e6edf5}
 html.dark #recBar{background:#3a1d1d;color:#ffb4ab}
-html.dark .btn.ghost,html.dark .bgpresets{background:transparent}
+html.dark .wave i{background:#4a5a6e}
+html.dark .wave i.on{background:#6ab0ff}
+html.dark .dur,html.dark .vmplay{color:#9fb0c3}
+html.dark .vmmic{background:#e6edf5;color:#2b7bd6}
+html.dark .fbox{background:#223040;color:#e6edf5}
 html.dark .btn.ghost{background:#223040;color:#6ab0ff}
 html.dark .bar button.gray,html.dark .mini.gray{background:#3a4a5c}
 html.dark .link{color:#6ab0ff}
 html.dark .glist{background:transparent}
 html.dark .reacts{border-bottom-color:#2d3d50}
 html.dark .reacts button:hover{background:#1e2c3a}
-html.dark .rbox2{color:#e6edf5}
 html.dark .m.failed{outline-color:#ff8a80}
 html.dark .m.sel{outline-color:#6ab0ff}
 html.dark .fab{box-shadow:0 6px 16px #000a}
@@ -420,12 +450,31 @@ html.dark .av{box-shadow:0 0 0 1px #ffffff10 inset}
         <div id="recBar" hidden>● جارٍ التسجيل <b id="recTime">0:00</b><button type="button" id="recCancel">إلغاء</button></div>
         <form id="sendForm">
           <input id="msgInput" placeholder="اكتب رسالة" autocomplete="off">
-          <button type="button" id="attachBtn" class="round" title="صورة"><span data-i="image"></span></button>
+          <button type="button" id="attachBtn" class="round" title="إرفاق"><span data-i="clip"></span></button>
+          <button type="button" id="camBtn" class="round" title="كاميرا"><span data-i="cam"></span></button>
           <button type="button" id="micBtn" class="round" title="رسالة صوتية"><span data-i="mic"></span></button>
-          <button id="sendBtn" class="round" title="إرسال"><span data-i="send"></span></button>
+          <button id="sendBtn" class="round" title="إرسال" hidden><span data-i="send"></span></button>
         </form>
       </div>
     </section>
+  </div>
+</div>
+
+<input type="file" id="imgInput" accept="image/*" hidden>
+<input type="file" id="camInput" accept="image/*" capture="environment" hidden>
+<input type="file" id="docInput" hidden>
+
+<div class="modal sheetwrap" id="attachSheet" hidden>
+  <div class="sheet attachsheet">
+    <div class="ag">
+      <button type="button" data-att="gallery"><span class="ic" style="background:#a855f7"><span data-i="image"></span></span>المعرض</button>
+      <button type="button" data-att="camera"><span class="ic" style="background:#e11d48"><span data-i="cam"></span></span>الكاميرا</button>
+      <button type="button" data-att="doc"><span class="ic" style="background:#7c5cd6"><span data-i="file"></span></span>مستند</button>
+      <button type="button" data-att="contact"><span class="ic" style="background:#2b7bd6"><span data-i="user"></span></span>جهة اتصال</button>
+      <button type="button" data-att="location"><span class="ic" style="background:#0a7f5f"><span data-i="pin"></span></span>الموقع</button>
+    </div>
+    <hr>
+    <button type="button" id="attCancel">إلغاء</button>
   </div>
 </div>
 
@@ -527,7 +576,6 @@ html.dark .av{box-shadow:0 0 0 1px #ffffff10 inset}
 </div>
 
 <div id="lightbox" hidden><img id="lbImg" alt=""></div>
-<input type="file" id="imgInput" accept="image/*" hidden>
 
 <div class="modal" id="fwdModal" hidden>
   <div class="box">

@@ -1,45 +1,10 @@
-const CACHE = 'lmlm-v3';
-const SHELL = ['./', './index.html', './app.js', './manifest.json', './icon-192.png', './icon-512.png'];
-
-self.addEventListener('install', e => {
-  e.waitUntil((async () => {
-    const c = await caches.open(CACHE);
-    await Promise.allSettled(SHELL.map(u => c.add(u)));
-    await self.skipWaiting();
-  })());
-});
-
-self.addEventListener('activate', e => {
-  e.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
-    await self.clients.claim();
-  })());
-});
-
-// الشبكة أولاً لتصل التحديثات فوراً، والكاش احتياطي عند انقطاع الإنترنت
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  if (url.origin !== self.location.origin) return; // Supabase وغيره لا يُكاش
-
-  e.respondWith((async () => {
-    const c = await caches.open(CACHE);
-    try {
-      const res = await fetch(e.request);
-      if (res.ok) c.put(e.request, res.clone());
-      return res;
-    } catch {
-      const hit = await c.match(e.request, { ignoreSearch: true });
-      if (hit) return hit;
-      if (e.request.mode === 'navigate') {
-        return (await c.match('./index.html')) || Response.error();
-      }
-      return Response.error();
-    }
-  })());
+  if (url.origin !== self.location.origin) return;
+  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
 });
-
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data.json(); } catch {}
@@ -59,6 +24,7 @@ self.addEventListener('push', e => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const visible = wins.some(w => w.visibilityState === 'visible');
     if (visible) {
+      // التطبيق مفتوح: الإشعار يظهر داخل التطبيق فقط، لكن يجب إظهار إشعار ثم إغلاقه لأن المتصفح يشترط ذلك
       await self.registration.showNotification(d.title || 'LMLM', { ...opts, silent: true, vibrate: undefined, requireInteraction: false });
       const list = await self.registration.getNotifications({ tag: opts.tag });
       list.forEach(n => n.close());
@@ -67,7 +33,6 @@ self.addEventListener('push', e => {
     await self.registration.showNotification(d.title || 'LMLM', opts);
   })());
 });
-
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil((async () => {

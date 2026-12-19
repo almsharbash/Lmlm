@@ -38,6 +38,7 @@ const I = {
   archive: svg('<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>'),
   ban: svg('<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>'),
   moon: svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
+  clip: svg('<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>'),
   arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
   arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -249,6 +250,7 @@ function settingsHtml() {
       <button class="srow" data-s="fs">${ic('#5b4bd5', I.text)}<span class="st">حجم الخط</span><small>${FS_NAME[fsLevel()]}</small></button>
       <button class="srow" data-s="theme">${ic('#334155', I.moon)}<span class="st">المظهر</span><small>${THEME_NAME[themeLevel()]}</small></button>
       <button class="srow" data-s="blocked">${ic('#d93025', I.ban)}<span class="st">المحظورون</span></button>
+      <button class="srow" data-s="pushdiag">${ic('#64748b', I.info)}<span class="st">تشخيص الإشعارات</span></button>
       <button class="srow" data-s="notif">${ic('#e0453a', I.bell)}<span class="st">الإشعارات</span><small>${notifSt}</small></button>
     </div>
     <div class="sgroup">
@@ -331,6 +333,7 @@ function runAction(a) {
   else if (a === 'about') openAbout();
   else if (a === 'requests') { tab = 'requests'; renderList(); }
   else if (a === 'notif') enableNotifs();
+  else if (a === 'pushdiag') pushDiag();
   else if (a === 'fs') { cycleFs(); renderList(); }
   else if (a === 'theme') { cycleTheme(); renderList(); }
   else if (a === 'blocked') { tab = 'blocked'; renderList(); }
@@ -815,7 +818,12 @@ async function sendImage(file) {
   renderList();
   pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: '📷 صورة' });
 }
-$('attachBtn').onclick = () => $('imgInput').click();
+$('attachBtn').onclick = () => { $('attachSheet').hidden = false; };
+$('attGallery').onclick = () => { $('attachSheet').hidden = true; $('imgInput').click(); };
+$('attCamera').onclick = () => { $('attachSheet').hidden = true; $('camInput').click(); };
+$('attCancel').onclick = () => { $('attachSheet').hidden = true; };
+$('attachSheet').onclick = e => { if (e.target === $('attachSheet')) $('attachSheet').hidden = true; };
+$('camInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendImage(f); };
 $('imgInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendImage(f); };
 $('lightbox').onclick = () => { $('lightbox').hidden = true; };
 msgsEl.addEventListener('contextmenu', e => e.preventDefault());
@@ -1029,6 +1037,32 @@ $('npSave').onclick = async () => {
   toast('تم تغيير كلمة المرور');
   history.replaceState(null, '', location.pathname);
 };
+
+/* ---------- تشخيص الإشعارات الخلفية ---------- */
+async function pushDiag() {
+  const lines = [];
+  lines.push('إذن الإشعارات: ' + ('Notification' in window ? Notification.permission : 'غير مدعوم'));
+  lines.push('خدمة العمل: ' + ('serviceWorker' in navigator ? 'مدعومة' : 'غير مدعومة'));
+  lines.push('التطبيق مثبّت: ' + (isInstalled() ? 'نعم' : 'لا (يعمل من المتصفح)'));
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    lines.push('اشتراك الهاتف في الإشعارات: ' + (sub ? 'موجود' : 'غير موجود'));
+    const { data, error } = await sb.from('push_subscriptions').select('endpoint').eq('user_id', me.id);
+    if (error) lines.push('سجلات الهاتف في الخادم: خطأ: ' + errText(error));
+    else {
+      lines.push('سجلات الهاتف في الخادم: ' + (data || []).length);
+      if (sub && !(data || []).some(r => r.endpoint === sub.endpoint)) lines.push('تنبيه: اشتراك الهاتف غير محفوظ، سيُعاد حفظه الآن');
+    }
+    await setupPush();
+    lines.push('تم تحديث الاشتراك وحفظه.');
+  } catch (e) {
+    lines.push('خطأ في الاشتراك: ' + errText(e));
+  }
+  $('infoBody').innerHTML = `<b style="font-size:18px">تشخيص الإشعارات</b>` +
+    lines.map(l => `<div class="info-line" style="text-align:start;width:100%">${esc(l)}</div>`).join('');
+  $('infoModal').hidden = false;
+}
 
 /* ---------- حالة القراءة ---------- */
 async function loadReads(chatId) {

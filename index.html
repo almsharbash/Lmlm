@@ -127,7 +127,7 @@ svg{width:24px;height:24px;flex:none}
 .back svg{width:26px;height:26px}
 .csearch{background:#fff;padding:8px 12px;flex:none;border-bottom:1px solid var(--line)}
 .csearch input{width:100%;border:0;background:var(--bg);border-radius:12px;padding:10px 14px;font-size:15px}
-#msgs{flex:1;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:6px;min-height:0;background:#e9eef5}
+#msgs{flex:1;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:6px;min-height:0;background:url('chat-bg.jpg') center / cover no-repeat,#e9eef5}
 .day{align-self:center;background:#ffffffe6;color:#556;font-size:12px;padding:5px 12px;border-radius:9px;margin:6px 0;box-shadow:0 1px 1px #0001}
 .m{max-width:78%;padding:8px 11px 5px;border-radius:14px;background:#fff;align-self:flex-start;word-break:break-word;box-shadow:0 1px 1px #0001;font-size:calc(15px * var(--k,1));line-height:1.5;white-space:pre-wrap;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #msgs{-webkit-touch-callout:none}
@@ -245,6 +245,20 @@ html.dark .glist{background:transparent}
 .m.picked{background:#c9e4ff;box-shadow:0 0 0 2px var(--acc)}
 html.dark .m.picked{background:#2b5278}
 .typ{color:var(--green);font-weight:700}
+.recwave{display:flex;gap:3px;align-items:center;flex:1;height:22px}
+.recwave i{width:3px;height:6px;background:#e0453a;border-radius:2px;animation:wv 1s infinite ease-in-out}
+.recwave i:nth-child(2){animation-delay:.15s}.recwave i:nth-child(3){animation-delay:.3s}
+.recwave i:nth-child(4){animation-delay:.45s}.recwave i:nth-child(5){animation-delay:.6s}
+@keyframes wv{50%{height:20px}}
+.vp{display:flex;align-items:center;gap:8px;min-width:230px;direction:ltr;padding-top:2px}
+.vpb{width:42px;height:42px;border-radius:50%;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.vpb svg{width:20px;height:20px}
+.vbars{display:flex;align-items:center;gap:2px;flex:1;height:32px}
+.vbars i{width:3px;border-radius:2px;background:#b9c6da;display:block}
+.vbars i.on{background:var(--acc)}
+.vtime{font-size:12px;color:var(--mut);min-width:34px;text-align:start}
+html.dark .vbars i{background:#3d4f66}
+html.dark .vbars i.on{background:#6ab0ff}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -288,7 +302,8 @@ html.dark .m.picked{background:#2b5278}
         <div class="menu" id="menu" hidden>
           <button data-m="find"><span data-i="userPlus"></span>إضافة صديق</button>
           <button data-m="profile"><span data-i="user"></span>الملف الشخصي</button>
-          <button data-m="install"><span data-i="download"></span>تثبيت التطبيق</button>
+          <button data-m="invite"><span data-i="share"></span>دعوة صديق</button>
+      <button data-m="install"><span data-i="download"></span>تثبيت التطبيق</button>
           <button data-m="logout" class="danger"><span data-i="logout"></span>تسجيل الخروج</button>
         </div>
       </header>
@@ -340,7 +355,7 @@ html.dark .m.picked{background:#2b5278}
           <div class="rbox"><b id="rbName"></b><span id="rbText"></span></div>
           <button type="button" id="rbClose" class="ib" style="color:var(--hd)" title="إلغاء الرد"><span data-i="close"></span></button>
         </div>
-        <div id="recBar" hidden><span class="recdot"></span><b id="recTime">0:00</b><span class="recHint">تسجيل صوتي</span><button type="button" id="recCancel">إلغاء</button></div>
+        <div id="recBar" hidden><span class="recdot"></span><b id="recTime">0:00</b><span class="recwave"><i></i><i></i><i></i><i></i><i></i></span><button type="button" id="recCancel">إلغاء</button></div>
         <form id="sendForm">
           <input id="msgInput" placeholder="اكتب رسالة" autocomplete="off">
           <button type="button" id="attachBtn" class="round" title="إرفاق"><span data-i="clip"></span></button>

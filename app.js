@@ -41,6 +41,9 @@ const I = {
   clip: svg('<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>'),
   stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
   check: svg('<path d="M20 6 9 17l-5-5"/>'),
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+  share: svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'),
   arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
   arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -253,6 +256,7 @@ function settingsHtml() {
       <button class="srow" data-s="fs">${ic('#5b4bd5', I.text)}<span class="st">حجم الخط</span><small>${FS_NAME[fsLevel()]}</small></button>
       <button class="srow" data-s="theme">${ic('#334155', I.moon)}<span class="st">المظهر</span><small>${THEME_NAME[themeLevel()]}</small></button>
       <button class="srow" data-s="blocked">${ic('#d93025', I.ban)}<span class="st">المحظورون</span></button>
+      <button class="srow" data-s="invite">${ic('#0a7f5f', I.share)}<span class="st">دعوة صديق ومشاركة التطبيق</span></button>
       <button class="srow" data-s="pushdiag">${ic('#64748b', I.info)}<span class="st">تشخيص الإشعارات</span></button>
       <button class="srow" data-s="notif">${ic('#e0453a', I.bell)}<span class="st">الإشعارات</span><small>${notifSt}</small></button>
     </div>
@@ -337,6 +341,7 @@ function runAction(a) {
   else if (a === 'requests') { tab = 'requests'; renderList(); }
   else if (a === 'notif') enableNotifs();
   else if (a === 'pushdiag') pushDiag();
+  else if (a === 'invite') shareApp();
   else if (a === 'fs') { cycleFs(); renderList(); }
   else if (a === 'theme') { cycleTheme(); renderList(); }
   else if (a === 'blocked') { tab = 'blocked'; renderList(); }
@@ -468,7 +473,7 @@ function appendMsg(m) {
   div.dataset.body = m.body || '';
   const sender = (!mine && activeChat?.isGroup) ? `<div class="sname">${esc(membersOf[m.sender_id]?.name || 'عضو')}</div>` : '';
   const media = m.kind === 'voice' && m.media_url
-    ? `<audio controls preload="metadata" src="${esc(m.media_url)}"></audio>`
+    ? vpMarkup(m)
     : (m.kind === 'image' && m.media_url ? `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : esc(m.body));
   const rq = m.reply_to ? (msgById.get(m.reply_to) || null) : null;
   const quote = m.reply_to ? `<div class="quote"><b>${esc(rq ? (rq.sender_id === me.id ? 'أنت' : (membersOf[rq.sender_id]?.name || '')) : '')}</b>${esc(rq ? (rq.kind === 'image' ? '📷 صورة' : rq.kind === 'voice' ? '🎙 رسالة صوتية' : (rq.body || '')) : 'رسالة')}</div>` : '';
@@ -837,6 +842,8 @@ msgsEl.addEventListener('selectstart', e => e.preventDefault());
 msgsEl.addEventListener('click', e => {
   const mm = e.target.closest('.m');
   if (selMode && mm) { toggleSel(mm.dataset.id); return; }
+  const vb = e.target.closest('.vpb');
+  if (vb) { vpToggle(vb.closest('.vp')); return; }
   const im = e.target.closest('.mimg');
   if (im) { $('lbImg').src = im.src; $('lightbox').hidden = false; }
 });
@@ -1635,6 +1642,48 @@ $('selFwd').onclick = () => {
   const list = [...selected].map(id => msgById.get(id)).filter(Boolean);
   if (list.length) openForward(list);
 };
+
+/* ---------- مشغّل الرسائل الصوتية ---------- */
+const vAudio = new Map();
+const fmtSec = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function vpMarkup(m) {
+  const seed = [...String(m.id)].reduce((a, c) => a + c.charCodeAt(0), 0);
+  const bars = Array.from({ length: 28 }, (_, i) => `<i style="height:${6 + ((seed * (i + 3)) % 17)}px"></i>`).join('');
+  return `<div class="vp" data-src="${esc(m.media_url)}"><button type="button" class="vpb">${I.play}</button><div class="vbars">${bars}</div><span class="vtime">0:00</span></div>`;
+}
+function vpPaint(root, ratio) {
+  const bars = root.querySelectorAll('.vbars i');
+  bars.forEach((b, i) => b.classList.toggle('on', i / bars.length < ratio));
+}
+function vpToggle(root) {
+  if (!root) return;
+  const src = root.dataset.src;
+  if (!vAudio.has(src)) { const a = new Audio(src); a.preload = 'metadata'; vAudio.set(src, a); }
+  const a = vAudio.get(src);
+  const btn = root.querySelector('.vpb');
+  const time = root.querySelector('.vtime');
+  if (!a.paused) { a.pause(); btn.innerHTML = I.play; return; }
+  vAudio.forEach((o, k) => { if (k !== src && !o.paused) o.pause(); });
+  a.ontimeupdate = () => {
+    vpPaint(root, a.duration ? a.currentTime / a.duration : 0);
+    time.textContent = fmtSec(a.currentTime);
+  };
+  a.onloadedmetadata = () => { if (!a.currentTime) time.textContent = fmtSec(a.duration); };
+  a.onended = () => { btn.innerHTML = I.play; vpPaint(root, 0); time.textContent = fmtSec(a.duration); };
+  a.play().then(() => { btn.innerHTML = I.pause; }).catch(() => toast('تعذّر تشغيل الرسالة الصوتية'));
+}
+
+/* ---------- دعوة الصديق ومشاركة التطبيق ---------- */
+async function shareApp() {
+  const url = 'https://almsharbash.github.io/Lmlm/';
+  const text = `انضم إليّ في LMLM، تطبيق مراسلة وأمان للعائلة والأصدقاء.\nرقمي في التطبيق: ${me.code}\n${url}`;
+  if (navigator.share) {
+    try { await navigator.share({ title: 'LMLM', text, url }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(text); toast('تم نسخ رابط الدعوة، أرسله لصديقك'); }
+  catch { toast(url); }
+}
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */
 function updateSendBtn() {

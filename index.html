@@ -240,6 +240,11 @@ html.dark .row .pv,html.dark .srow small,html.dark .mecard .mi small{color:#8fa0
 html.dark .rxi{background:#223040;border-color:#2d3d50;color:#e6edf5}
 html.dark #replyBar{background:#1b2a3a}
 html.dark .glist{background:transparent}
+#selBar{display:flex;align-items:center;gap:4px;background:var(--hd);color:#fff;height:58px;padding:0 6px;flex:none}
+#selBar b{font-size:18px;margin-inline-start:6px}
+.m.picked{background:#c9e4ff;box-shadow:0 0 0 2px var(--acc)}
+html.dark .m.picked{background:#2b5278}
+.typ{color:var(--green);font-weight:700}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -312,6 +317,13 @@ html.dark .glist{background:transparent}
       </div>
 
       <div id="chatView" hidden>
+        <div id="selBar" hidden>
+          <button type="button" id="selCancel" class="ib" title="إلغاء"><span data-i="close"></span></button>
+          <b id="selCount">0</b>
+          <span style="flex:1"></span>
+          <button type="button" id="selFwd" class="ib" title="إعادة توجيه"><span data-i="forward"></span></button>
+          <button type="button" id="selDel" class="ib" title="حذف"><span data-i="trash"></span></button>
+        </div>
         <header class="chead">
           <button class="ib back" id="btnBack" title="رجوع"><span data-i="back"></span></button>
           <div class="who" id="openInfo">
@@ -376,6 +388,7 @@ html.dark .glist{background:transparent}
       <button data-emo="👍">👍</button><button data-emo="❤️">❤️</button><button data-emo="😂">😂</button>
       <button data-emo="😮">😮</button><button data-emo="😢">😢</button><button data-emo="🙏">🙏</button>
     </div>
+    <button id="shSelect"><span data-i="check"></span>تحديد</button>
     <button id="shReply"><span data-i="reply"></span>رد</button>
     <button id="shForward"><span data-i="forward"></span>إعادة توجيه</button>
     <button id="shCopy"><span data-i="copy"></span>نسخ الرسالة</button>

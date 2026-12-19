@@ -39,6 +39,8 @@ const I = {
   ban: svg('<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>'),
   moon: svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
   clip: svg('<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>'),
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  check: svg('<path d="M20 6 9 17l-5-5"/>'),
   arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
   arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -225,6 +227,7 @@ async function loadChats() {
 }
 
 function updateUnreadDot() {
+  ensureTyping(chatList.map(c => c.id));
   const total = chatList.reduce((a, c) => a + c.unread, 0);
   if (navigator.setAppBadge) (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(() => {});
   $('unreadDot').hidden = !total;
@@ -278,7 +281,7 @@ function renderList() {
     html = visibleChats(q).map(c => `
       <div class="row ${activeChat?.id === c.id ? 'on' : ''}" data-chat="${c.id}">
         ${avatarHtml(c.title, c.photo)}
-        <div class="info"><div class="nm">${esc(c.title)}</div><div class="pv">${esc(previewOf(c.last))}</div></div>
+        <div class="info"><div class="nm">${esc(c.title)}</div><div class="pv">${typingUntil[c.id] && typingUntil[c.id].until > Date.now() ? `<span class="typ">${esc(typingUntil[c.id].name)} يكتب الآن…</span>` : esc(previewOf(c.last))}</div></div>
         <div class="meta"><span>${timeOf(c.last?.created_at)}</span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
       </div>`).join('') || emptyHtml(I.chat, 'لا توجد محادثات بعد', 'اضغط ✎ لبدء محادثة مع صديق أضفته');
   } else if (tab === 'calls') {
@@ -478,6 +481,7 @@ function scrollDown() { const el = $('msgs'); el.scrollTop = el.scrollHeight; }
 
 $('btnBack').onclick = () => {
   clearReply();
+  if (selMode) exitSel();
   if (typingCh) { sb.removeChannel(typingCh); typingCh = null; }
   activeChat = null;
   $('wrap').classList.remove('chat-open');
@@ -560,12 +564,14 @@ $('shDelete').onclick = async () => {
 
 $('sendForm').onsubmit = async e => {
   e.preventDefault();
+  if (!$('msgInput').value.trim()) { toggleRecord(); return; }
   if (!once('send', 700)) return;
   const text = $('msgInput').value.trim();
   if (!text || !activeChat) return;
   $('msgInput').value = '';
   const replyId = replyTo?.id || null;
   clearReply();
+  updateSendBtn();
   const { data, error } = await sb.from('messages').insert({
     chat_id: activeChat.id, sender_id: me.id, kind: 'text', body: text.slice(0, 4000), reply_to: replyId,
   }).select().single();
@@ -829,6 +835,8 @@ $('lightbox').onclick = () => { $('lightbox').hidden = true; };
 msgsEl.addEventListener('contextmenu', e => e.preventDefault());
 msgsEl.addEventListener('selectstart', e => e.preventDefault());
 msgsEl.addEventListener('click', e => {
+  const mm = e.target.closest('.m');
+  if (selMode && mm) { toggleSel(mm.dataset.id); return; }
   const im = e.target.closest('.mimg');
   if (im) { $('lbImg').src = im.src; $('lightbox').hidden = false; }
 });
@@ -863,6 +871,7 @@ $('shForward').onclick = () => {
   if (m) openForward(m);
 };
 function openForward(m) {
+  const list = Array.isArray(m) ? m : [m];
   const others = chatList.filter(c => c.id !== activeChat?.id);
   $('fwdList').innerHTML = others.map(c => `
     <div class="row" data-fwd="${c.id}" style="min-height:58px">${avatarHtml(c.title, c.photo, 'small')}
@@ -871,11 +880,12 @@ function openForward(m) {
   $('fwdList').onclick = async e => {
     const r = e.target.closest('[data-fwd]');
     if (!r || !once('fwd:' + r.dataset.fwd, 1500)) return;
-    const row = { chat_id: r.dataset.fwd, sender_id: me.id, kind: m.kind, body: m.body || null, media_url: m.media_url || null };
-    const { error } = await sb.from('messages').insert(row);
+    const rows = list.map(x => ({ chat_id: r.dataset.fwd, sender_id: me.id, kind: x.kind, body: x.body || null, media_url: x.media_url || null }));
+    const { error } = await sb.from('messages').insert(rows);
     if (error) { toast('تعذّر التوجيه: ' + errText(error)); return; }
     $('fwdModal').hidden = true;
     toast('تم التوجيه');
+    if (selMode) exitSel();
     loadChats().then(renderList);
   };
   $('fwdModal').hidden = false;
@@ -894,23 +904,36 @@ async function leaveGroup() {
   renderList();
 }
 
-function openTyping(id) {
-  if (typingCh) sb.removeChannel(typingCh);
-  typingCh = sb.channel('typing-' + id)
-    .on('broadcast', { event: 'typing' }, ({ payload }) => {
-      if (!payload || payload.uid === me.id || !activeChat) return;
-      $('cSub').textContent = payload.name + ' يكتب الآن…';
-      clearTimeout(typingClear);
-      typingClear = setTimeout(() => {
-        if (activeChat) $('cSub').textContent = activeChat.isGroup ? 'مجموعة' : 'اضغط لعرض المعلومات';
+const typingSubs = new Map();
+const typingUntil = {};
+const typingTimers = {};
+function ensureTyping(ids) {
+  ids.forEach(id => {
+    if (typingSubs.has(id)) return;
+    const ch = sb.channel('typing-' + id).on('broadcast', { event: 'typing' }, ({ payload }) => {
+      if (!payload || payload.uid === me.id) return;
+      typingUntil[id] = { name: payload.name, until: Date.now() + 3000 };
+      if (activeChat && activeChat.id === id) $('cSub').textContent = payload.name + ' يكتب الآن…';
+      if (tab === 'chats') renderList();
+      clearTimeout(typingTimers[id]);
+      typingTimers[id] = setTimeout(() => {
+        delete typingUntil[id];
+        if (activeChat && activeChat.id === id) $('cSub').textContent = activeChat.isGroup ? 'مجموعة' : 'اضغط لعرض المعلومات';
+        if (tab === 'chats') renderList();
       }, 3000);
-    })
-    .subscribe();
+    }).subscribe();
+    typingSubs.set(id, ch);
+  });
+  for (const [id, ch] of typingSubs) {
+    if (!ids.includes(id)) { sb.removeChannel(ch); typingSubs.delete(id); }
+  }
 }
+function openTyping(id) { ensureTyping(chatList.map(c => c.id)); }
 function sendTyping() {
-  if (!typingCh || Date.now() - lastTyping < 2500) return;
+  const ch = activeChat && typingSubs.get(activeChat.id);
+  if (!ch || Date.now() - lastTyping < 2500) return;
   lastTyping = Date.now();
-  typingCh.send({ type: 'broadcast', event: 'typing', payload: { uid: me.id, name: me.name } });
+  ch.send({ type: 'broadcast', event: 'typing', payload: { uid: me.id, name: me.name } });
 }
 $('msgInput').addEventListener('input', sendTyping);
 
@@ -1117,6 +1140,7 @@ async function toggleRecord() {
     clearInterval(recTimer);
     $('recBar').hidden = true;
     $('micBtn').classList.remove('rec');
+    updateSendBtn();
     if (cancelled || !recChunks.length || dur < 600) return;
     await sendVoice(new Blob(recChunks, { type: blobType }), blobType);
   };
@@ -1124,6 +1148,7 @@ async function toggleRecord() {
   recorder.start();
   $('micBtn').classList.add('rec');
   $('recBar').hidden = false;
+  updateSendBtn();
   $('recTime').textContent = '0:00';
   recTimer = setInterval(() => { $('recTime').textContent = fmtDur(Date.now() - recStart); }, 500);
 }
@@ -1562,6 +1587,76 @@ fitViewport();
 window.addEventListener('resize', fitViewport);
 if (window.visualViewport) window.visualViewport.addEventListener('resize', fitViewport);
 window.addEventListener('orientationchange', () => setTimeout(fitViewport, 300));
+/* ---------- تحديد عدة رسائل ---------- */
+let selMode = false;
+const selected = new Set();
+function enterSel(id) {
+  selMode = true;
+  selected.clear();
+  if (id) selected.add(id);
+  document.querySelector('.chead').hidden = true;
+  $('selBar').hidden = false;
+  refreshSel();
+}
+function exitSel() {
+  selMode = false;
+  selected.clear();
+  document.querySelector('.chead').hidden = false;
+  $('selBar').hidden = true;
+  document.querySelectorAll('#msgs .m.picked').forEach(el => el.classList.remove('picked'));
+}
+function refreshSel() {
+  document.querySelectorAll('#msgs .m').forEach(el => el.classList.toggle('picked', selected.has(el.dataset.id)));
+  $('selCount').textContent = selected.size;
+}
+function toggleSel(id) {
+  if (selected.has(id)) selected.delete(id); else selected.add(id);
+  if (!selected.size) { exitSel(); return; }
+  refreshSel();
+}
+$('selCancel').onclick = exitSel;
+$('shSelect').onclick = () => {
+  const id = sheetId;
+  $('sheet').hidden = true;
+  if (id) enterSel(id);
+};
+$('selDel').onclick = async () => {
+  const ids = [...selected];
+  const mine = ids.filter(id => msgById.get(id)?.sender_id === me.id);
+  if (!mine.length) { toast('يمكنك حذف رسائلك فقط'); return; }
+  if (!(await ask(`حذف ${mine.length} رسالة للجميع؟`))) return;
+  const { error } = await sb.from('messages').delete().in('id', mine);
+  if (error) { toast('تعذّر الحذف: ' + errText(error)); return; }
+  mine.forEach(id => { document.querySelector(`#msgs .m[data-id="${id}"]`)?.remove(); msgById.delete(id); });
+  exitSel();
+  toast(mine.length < ids.length ? 'حُذفت رسائلك فقط' : 'تم الحذف');
+};
+$('selFwd').onclick = () => {
+  const list = [...selected].map(id => msgById.get(id)).filter(Boolean);
+  if (list.length) openForward(list);
+};
+
+/* ---------- زر واحد للتسجيل والإرسال ---------- */
+function updateSendBtn() {
+  const btn = $('sendBtn');
+  const hasText = $('msgInput').value.trim().length > 0;
+  if (recorder) {
+    btn.innerHTML = I.stop;
+    btn.style.background = '#d93025';
+    btn.title = 'إيقاف وإرسال';
+  } else if (hasText) {
+    btn.innerHTML = I.send;
+    btn.style.background = '';
+    btn.title = 'إرسال';
+  } else {
+    btn.innerHTML = I.mic;
+    btn.style.background = '';
+    btn.title = 'رسالة صوتية';
+  }
+}
+$('micBtn').hidden = true;
+$('msgInput').addEventListener('input', updateSendBtn);
+updateSendBtn();
 applyFs();
 applyTheme();
 start();

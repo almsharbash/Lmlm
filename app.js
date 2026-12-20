@@ -53,6 +53,8 @@ const I = {
   backup: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>'),
   upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>'),
   hourglass: svg('<path d="M6 2h12M6 22h12M7 2c0 5 5 6 5 10s-5 5-5 10M17 2c0 5-5 6-5 10s5 5 5 10"/>'),
+  smile: svg('<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/>'),
+  zip: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>'),
   arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
   arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -117,7 +119,7 @@ const dayLabel = iso => {
   if (d.toDateString() === y.toDateString()) return 'أمس';
   return d.toLocaleDateString('ar', { day: 'numeric', month: 'long', year: 'numeric' });
 };
-const previewOf = m => !m ? 'ابدأ المحادثة' : (m.sender_id === me?.id ? 'أنت: ' : '') + (m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : m.kind === 'location' ? '📍 موقع' : m.kind === 'reminder' ? '⏰ تذكير' : (m.body || ''));
+const previewOf = m => !m ? 'ابدأ المحادثة' : (m.sender_id === me?.id ? 'أنت: ' : '') + (m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : m.kind === 'location' ? '📍 موقع' : m.kind === 'reminder' ? '⏰ تذكير' : m.kind === 'sticker' ? '🏷 ملصق' : (m.body || ''));
 const emptyHtml = (icon, t, s) => `<div class="empty2"><div class="big">${icon}</div><b>${esc(t)}</b><span>${esc(s)}</span></div>`;
 
 let me = null, tab = 'chats', activeChat = null;
@@ -529,13 +531,13 @@ function appendMsg(m) {
   }
   const mine = m.sender_id === me.id;
   const div = document.createElement('div');
-  div.className = 'm ' + (mine ? 'me' : 'them');
+  div.className = 'm ' + (mine ? 'me' : 'them') + (m.kind === 'sticker' ? ' stkb' : '');
   div.dataset.id = m.id;
   div.dataset.body = m.body || '';
   const sender = (!mine && activeChat?.isGroup) ? `<div class="sname">${esc(membersOf[m.sender_id]?.name || 'عضو')}</div>` : '';
   const media = m.kind === 'voice' && m.media_url
     ? vpMarkup(m)
-    : m.kind === 'image' && m.view_once ? onceMarkup(m) : (m.kind === 'reminder' && m.body ? remMarkup(m.body) : m.kind === 'location' && m.body ? locMarkup(m.body) : (m.kind === 'image' && m.media_url ? `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : `<span class="mtxt">${esc(m.body)}</span>`));
+    : m.kind === 'sticker' && m.media_url ? `<img class="stkimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : m.kind === 'sticker' && m.body ? `<div class="stk">${esc(m.body)}</div>` : m.kind === 'image' && m.view_once ? onceMarkup(m) : (m.kind === 'reminder' && m.body ? remMarkup(m.body) : m.kind === 'location' && m.body ? locMarkup(m.body) : (m.kind === 'image' && m.media_url ? `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : `<span class="mtxt">${esc(m.body)}</span>`));
   const rq = m.reply_to ? (msgById.get(m.reply_to) || null) : null;
   const quote = m.reply_to ? `<div class="quote"><b>${esc(rq ? (rq.sender_id === me.id ? 'أنت' : (membersOf[rq.sender_id]?.name || '')) : '')}</b>${esc(rq ? (rq.kind === 'image' ? '📷 صورة' : rq.kind === 'voice' ? '🎙 رسالة صوتية' : (rq.body || '')) : 'رسالة')}</div>` : '';
   const content = quote + sender + media;
@@ -1646,7 +1648,7 @@ function subscribe() {
         renderList();
         if (m.sender_id !== me.id && !viewing && !cmHas('mutes', m.chat_id)) {
           const c = chatList.find(x => x.id === m.chat_id);
-          addNotif('msg', c?.title || 'رسالة جديدة', m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : m.kind === 'location' ? '📍 موقع' : m.kind === 'reminder' ? '⏰ تذكير' : (m.body || ''), m.chat_id, 'm:' + m.id);
+          addNotif('msg', c?.title || 'رسالة جديدة', m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : m.kind === 'location' ? '📍 موقع' : m.kind === 'reminder' ? '⏰ تذكير' : m.kind === 'sticker' ? '🏷 ملصق' : (m.body || ''), m.chat_id, 'm:' + m.id);
         }
       });
     })
@@ -1820,7 +1822,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220n';
+const APP_VERSION = '20261220p';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -2736,6 +2738,162 @@ $('onceClose').onclick = closeOnce;
 document.addEventListener('visibilitychange', () => { if (document.hidden) closeOnce(); });
 $('onceView').addEventListener('contextmenu', e => e.preventDefault());
 $('onceView').addEventListener('selectstart', e => e.preventDefault());
+
+/* ---------- الملصقات ---------- */
+const STICKERS = ['😀', '😂', '😍', '🥰', '😎', '😭', '😡', '👍', '👏', '🙏', '❤️', '🔥', '🎉', '🌹', '🌙', '⭐', '🤍', '💪', '😴', '🤗', '🥳', '😘', '🌸', '☕'];
+$('attSticker').onclick = () => {
+  $('attachSheet').hidden = true;
+  $('stkGrid').innerHTML = STICKERS.map(s => `<button type="button" data-stk="${s}">${s}</button>`).join('');
+  $('stickerModal').hidden = false;
+  loadMyStickers();
+};
+$('stkClose').onclick = () => { $('stickerModal').hidden = true; };
+$('stkGrid').onclick = e => {
+  const b = e.target.closest('[data-stk]');
+  if (b) sendSticker(b.dataset.stk);
+};
+async function sendSticker(emo) {
+  if (!activeChat || !once('stk', 800)) return;
+  $('stickerModal').hidden = true;
+  const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'sticker', body: emo, expires_at: ttlExp() }).select().single();
+  if (error) { toast(isNetErr(error) ? 'الملصقات تحتاج اتصالاً بالإنترنت' : 'تعذّر إرسال الملصق: ' + errText(error)); return; }
+  appendMsg(data);
+  scrollDown();
+  updateTicks();
+  await loadChats();
+  renderList();
+  pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: '🏷 ملصق' });
+}
+
+/* ---------- مكتبة الملصقات الشخصية ---------- */
+let stkEditMode = false;
+async function loadMyStickers() {
+  const { data } = await sb.from('user_stickers').select('id, media_url').eq('user_id', me.id).order('created_at', { ascending: false }).limit(200);
+  $('stkMine').innerHTML = (data || []).map(s => `<button type="button" data-mystk="${s.id}" data-url="${esc(s.media_url)}" style="padding:4px;border-radius:12px;background:var(--bg);aspect-ratio:1;position:relative"><img src="${esc(s.media_url)}" alt="" style="width:100%;height:100%;object-fit:contain">${stkEditMode ? '<span style="position:absolute;top:2px;inset-inline-end:2px;background:#d93025;color:#fff;border-radius:50%;width:20px;height:20px;font-size:14px;line-height:20px">×</span>' : ''}</button>`).join('')
+    || '<div style="grid-column:1/-1;color:var(--mut);font-size:14px">لا توجد ملصقات شخصية بعد</div>';
+}
+$('stkMine').onclick = async e => {
+  const b = e.target.closest('[data-mystk]');
+  if (!b) return;
+  if (stkEditMode) {
+    if (!(await ask('حذف هذا الملصق من مكتبتك؟'))) return;
+    const { error } = await sb.from('user_stickers').delete().eq('id', b.dataset.mystk);
+    if (error) { toast('تعذّر الحذف: ' + errText(error)); return; }
+    loadMyStickers();
+    return;
+  }
+  sendImageSticker(b.dataset.url);
+};
+$('stkEdit').onclick = () => {
+  stkEditMode = !stkEditMode;
+  $('stkEdit').textContent = stkEditMode ? 'تم' : 'تعديل';
+  loadMyStickers();
+};
+async function sendImageSticker(url) {
+  if (!activeChat || !once('stk', 800)) return;
+  $('stickerModal').hidden = true;
+  const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'sticker', media_url: url, expires_at: ttlExp() }).select().single();
+  if (error) { toast(isNetErr(error) ? 'الملصقات تحتاج اتصالاً بالإنترنت' : 'تعذّر إرسال الملصق: ' + errText(error)); return; }
+  appendMsg(data);
+  scrollDown();
+  updateTicks();
+  await loadChats();
+  renderList();
+  pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: '🏷 ملصق' });
+}
+async function toStickerPng(file) {
+  const bmp = await createImageBitmap(file);
+  const r = Math.min(1, 512 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * r);
+  c.height = Math.round(bmp.height * r);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('تعذّر التحويل'))), 'image/png'));
+}
+async function uploadSticker(blob, ext) {
+  const path = `${me.id}/stk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
+  const { error: ue } = await sb.storage.from('media').upload(path, blob, { contentType: blob.type || (ext === 'webp' ? 'image/webp' : 'image/png') });
+  if (ue) throw ue;
+  const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+  const { error } = await sb.from('user_stickers').insert({ user_id: me.id, media_url: url });
+  if (error) throw error;
+}
+$('stkAddPhoto').onclick = () => $('stkFile').click();
+$('stkFile').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    toast('جارٍ إضافة الملصق...');
+    await uploadSticker(await toStickerPng(f), 'png');
+    toast('تمت إضافة الملصق إلى مكتبتك');
+    loadMyStickers();
+  } catch (err) {
+    toast('تعذّر إضافة الملصق: ' + (err.message || 'خطأ غير معروف'));
+  }
+};
+$('stkImport').onclick = () => $('stkZip').click();
+
+/* قراءة ملف ZIP (حزم الملصقات) داخل المتصفح */
+async function unzipEntries(buf) {
+  const dv = new DataView(buf);
+  const u8 = new Uint8Array(buf);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('الملف ليس حزمة ملصقات صالحة');
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const out = [];
+  const dec = new TextDecoder();
+  for (let k = 0; k < count; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true);
+    const csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true);
+    const xlen = dv.getUint16(p + 30, true);
+    const clen = dv.getUint16(p + 32, true);
+    const lho = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
+    p += 46 + nlen + xlen + clen;
+    const lnl = dv.getUint16(lho + 26, true);
+    const lxl = dv.getUint16(lho + 28, true);
+    const start = lho + 30 + lnl + lxl;
+    const raw = u8.subarray(start, start + csize);
+    let data = null;
+    if (method === 0) data = raw;
+    else if (method === 8) {
+      const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      data = new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    if (data) out.push({ name, data });
+  }
+  return out;
+}
+$('stkZip').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    toast('جارٍ استيراد الحزمة...');
+    const entries = await unzipEntries(await f.arrayBuffer());
+    const imgs = entries.filter(x => /\.(webp|png)$/i.test(x.name) && !/tray/i.test(x.name)).slice(0, 60);
+    if (!imgs.length) { toast('لا توجد ملصقات في هذه الحزمة'); return; }
+    let ok = 0;
+    for (const it of imgs) {
+      const ext = /\.png$/i.test(it.name) ? 'png' : 'webp';
+      try {
+        await uploadSticker(new Blob([it.data], { type: ext === 'png' ? 'image/png' : 'image/webp' }), ext);
+        ok++;
+      } catch {}
+    }
+    toast(`تم استيراد ${ok} ملصق من ${imgs.length}`);
+    loadMyStickers();
+  } catch (err) {
+    toast('تعذّر قراءة الحزمة: ' + (err.message || 'ملف غير مدعوم'));
+  }
+};
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */
 function updateSendBtn() {

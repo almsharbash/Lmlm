@@ -302,6 +302,10 @@ html.dark .rem{background:#2a2a1f;color:#e6edf5}
 .onceBtn{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #d6dde8;border-radius:12px;padding:10px 12px;font-weight:700;color:var(--hd);font-size:14px}
 .once{font-size:14px;color:var(--mut);display:flex;align-items:center;gap:6px}
 html.dark .onceBtn{background:#223040;color:#e6edf5;border-color:#2d3d50}
+.stk{font-size:64px;line-height:1.15;padding:2px 6px}
+.stkb{background:transparent!important;box-shadow:none!important}
+#stkGrid button{font-size:34px;padding:8px 0;border-radius:14px;background:var(--bg)}
+.stkimg{width:150px;height:150px;object-fit:contain;display:block}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -526,6 +530,7 @@ html.dark .onceBtn{background:#223040;color:#e6edf5;border-color:#2d3d50}
     <hr>
     <button id="attRem"><span data-i="bell"></span>تذكير</button>
     <button id="attLoc"><span data-i="pin"></span>مشاركة موقعي الحالي</button>
+    <button id="attSticker"><span data-i="smile"></span>ملصق</button>
     <button id="attCancel">إلغاء</button>
   </div>
 </div>
@@ -654,6 +659,25 @@ html.dark .onceBtn{background:#223040;color:#e6edf5;border-color:#2d3d50}
   <div class="onceHint">لا يمكن حفظ هذه الصورة أو نسخها</div>
 </div>
 
+<div class="modal" id="stickerModal" hidden>
+  <div class="box">
+    <h3>الملصقات</h3>
+    <div id="stkBar" style="display:flex;gap:6px;flex-wrap:wrap">
+      <button type="button" id="stkAddPhoto" class="mini">+ من صورة</button>
+      <button type="button" id="stkImport" class="mini gray">استيراد حزمة</button>
+      <button type="button" id="stkEdit" class="mini gray">تعديل</button>
+    </div>
+    <div style="color:var(--mut);font-size:13px;margin-top:4px">ملصقاتي</div>
+    <div id="stkMine" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px"></div>
+    <div style="color:var(--mut);font-size:13px;margin-top:4px">الجاهزة</div>
+    <div id="stkGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px"></div>
+    <div class="bar"><button class="gray" id="stkClose">إغلاق</button></div>
+  </div>
+</div>
+
+<input type="file" id="stkFile" accept="image/*" hidden>
+<input type="file" id="stkZip" accept=".wastickers,.zip,application/zip" hidden>
+
 <div id="toast" hidden></div>
 
 <div id="installBanner" hidden>
@@ -681,6 +705,6 @@ html.dark .onceBtn{background:#223040;color:#e6edf5;border-color:#2d3d50}
   </div>
 </div>
 
-<script type="module" src="app.js?v=20261220n"></script>
+<script type="module" src="app.js?v=20261220p"></script>
 </body>
 </html>

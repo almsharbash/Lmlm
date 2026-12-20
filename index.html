@@ -283,6 +283,9 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
 .svhead b{font-size:16px;display:block}
 .svhead small{opacity:.8}
 .svzone{position:absolute;inset:0;z-index:3}
+#offBar{position:fixed;top:0;inset-inline:0;z-index:32;background:#f08c1a;color:#fff;padding:8px 12px;font-size:13px;text-align:center;font-weight:700}
+.clock svg{width:12px;height:12px;vertical-align:-2px}
+.m.pending{opacity:.85}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -559,6 +562,8 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
   </div>
 </div>
 
+<div id="offBar" hidden>لا يوجد اتصال بالإنترنت، ستُرسل رسائلك تلقائياً عند عودة الاتصال</div>
+
 <div id="toast" hidden></div>
 
 <div id="installBanner" hidden>
@@ -586,6 +591,6 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
   </div>
 </div>
 
-<script type="module" src="app.js?v=20261220g"></script>
+<script type="module" src="app.js?v=20261220h"></script>
 </body>
 </html>

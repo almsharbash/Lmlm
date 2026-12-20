@@ -1,9 +1,54 @@
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+const CACHE = 'lmlm-shell-v3';
+const SHELL = ['index.html', 'app.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'chat-bg.jpg'];
+const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/+esm';
+self.addEventListener('install', e => {
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    for (const f of SHELL) { try { await c.add(new Request(f, { cache: 'reload' })); } catch {} }
+    try { await c.add(new Request(CDN, { mode: 'cors' })); } catch {}
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener('activate', e => {
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.hostname === 'cdn.jsdelivr.net') {
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      const hit = await c.match(req.url);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) c.put(req.url, res.clone());
+      return res;
+    })());
+    return;
+  }
   if (url.origin !== self.location.origin) return;
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+  if (url.pathname.endsWith('version.json')) return;
+  const name = url.pathname.split('/').pop();
+  const isNav = req.mode === 'navigate' || name === '';
+  const isShell = isNav || name === 'index.html' || SHELL.includes(name);
+  if (!isShell) return;
+  const indexKey = url.pathname.replace(/[^/]*$/, 'index.html');
+  const key = isNav ? indexKey : url.pathname;
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE);
+    try {
+      const res = await fetch(req);
+      if (res.ok) c.put(key, res.clone());
+      return res;
+    } catch {
+      return (await c.match(key, { ignoreSearch: true })) || (await c.match(indexKey, { ignoreSearch: true })) || Response.error();
+    }
+  })());
 });
 self.addEventListener('push', e => {
   let d = {};

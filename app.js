@@ -49,6 +49,7 @@ const I = {
   status: svg('<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="4"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   eye: svg('<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>'),
+  clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
   arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -180,15 +181,18 @@ async function start() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { showAuth(); return; }
   const { data: p, error } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
-  if (error) { $('authErr').textContent = 'تعذّر تحميل الحساب، تحقق من الإنترنت'; return; }
-  if (!p) { showAuth(); $('authErr').textContent = 'لا يوجد ملف شخصي لهذا الحساب'; return; }
-  me = p;
+  const profile = error ? cacheGet('me:' + session.user.id) : p;
+  if (!profile && error) { $('authErr').textContent = 'تعذّر تحميل الحساب، تحقق من الإنترنت'; return; }
+  if (!profile) { showAuth(); $('authErr').textContent = 'لا يوجد ملف شخصي لهذا الحساب'; return; }
+  if (!error) cacheSet('me:' + session.user.id, p);
+  me = profile;
   $('auth').hidden = true;
   $('app').hidden = false;
   await refresh();
   subscribe();
   setupPush();
   startJobs();
+  flushOutbox();
   lockApp();
   if (!isInstalled() && !localStorage.getItem('bannerOff')) $('installBanner').hidden = false;
 }
@@ -218,7 +222,7 @@ async function loadContacts() {
 
 async function loadChats() {
   const { data: mine, error: e0 } = await sb.from('chat_members').select('chat_id').eq('user_id', me.id);
-  if (e0) { toast('تعذّر تحميل المحادثات، تحقق من الإنترنت'); return; }
+  if (e0) { useCachedChats(); return; }
   const ids = (mine || []).map(m => m.chat_id);
   if (!ids.length) { chatList = []; updateUnreadDot(); return; }
   const [o, r, g] = await Promise.all([
@@ -226,7 +230,7 @@ async function loadChats() {
     sb.from('chats').select('id, kind, name, created_at').in('id', ids),
     sb.from('messages').select('chat_id, sender_id, body, kind, created_at').in('chat_id', ids).order('created_at', { ascending: false }).limit(500),
   ]);
-  if (o.error || r.error || g.error) { toast('تعذّر تحديث المحادثات'); return; }
+  if (o.error || r.error || g.error) { useCachedChats(); return; }
   const otherOf = {};
   (o.data || []).forEach(x => { otherOf[x.chat_id] = x.user; });
   const last = {}, unread = {};
@@ -240,6 +244,7 @@ async function loadChats() {
     const other = otherOf[c.id] || {};
     return { id: c.id, other: other.id || null, title: other.name || 'محادثة', photo: other.photo || null, info: other, last: last[c.id] || null, unread: unread[c.id] || 0 };
   }).sort((a, b) => ((b.last?.created_at || '') > (a.last?.created_at || '') ? 1 : -1));
+  cacheSet('chats:' + me.id, chatList);
   updateUnreadDot();
 }
 
@@ -467,10 +472,12 @@ async function openChat(id, title, photo, info = {}) {
   $('msgs').innerHTML = '';
   $('csearchBar').hidden = true;
   $('cq').value = '';
-  const { data } = await sb.from('messages').select('*').eq('chat_id', id)
+  const res = await sb.from('messages').select('*').eq('chat_id', id)
     .order('created_at', { ascending: true }).limit(300);
+  const data = res.error ? (cacheGet('msgs:' + id) || []) : (cacheSet('msgs:' + id, res.data.slice(-150)), res.data);
   await loadMembers(id);
   (data || []).forEach(appendMsg);
+  showPending(id);
   const fu = (data || []).find(m => m.sender_id !== me.id && Date.parse(m.created_at) > prevRead);
   if (fu) {
     const el = document.querySelector(`#msgs .m[data-id="${fu.id}"]`);
@@ -634,7 +641,7 @@ $('sendForm').onsubmit = async e => {
   const { data, error } = await sb.from('messages').insert({
     chat_id: activeChat.id, sender_id: me.id, kind: 'text', body: text.slice(0, 4000), reply_to: replyId,
   }).select().single();
-  if (error) return toast('تعذّر الإرسال: ' + errText(error));
+  if (error) { if (isNetErr(error)) { await enqueue({ kind: 'text', chat_id: activeChat.id, body: text, reply_to: replyId }); return; } return toast('تعذّر الإرسال: ' + errText(error)); }
   pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: text.slice(0, 120) });
   appendMsg(data);
   scrollDown();
@@ -883,9 +890,11 @@ async function sendImage(file) {
   const ext = blob.type === 'image/png' ? 'png' : 'jpg';
   const path = `${me.id}/img-${Date.now()}.${ext}`;
   const { error: ue } = await sb.storage.from('media').upload(path, blob, { contentType: blob.type || 'image/jpeg' });
+  if (ue && isNetErr(ue)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg' }); return; }
   if (ue) { toast('تعذّر رفع الصورة: ' + errText(ue)); return; }
   const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
   const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'image', media_url: url }).select().single();
+  if (error && isNetErr(error)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg' }); return; }
   if (error) { toast('تعذّر الإرسال: ' + errText(error)); return; }
   appendMsg(data);
   scrollDown();
@@ -907,7 +916,7 @@ msgsEl.addEventListener('selectstart', e => e.preventDefault());
 msgsEl.addEventListener('click', e => {
   const mm = e.target.closest('.m');
   if (selMode && mm) { toggleSel(mm.dataset.id); return; }
-  if (mm && !e.target.closest('.mimg,.vpb,.vspd')) {
+  if (mm && mm.dataset.id && !e.target.closest('.mimg,.vpb,.vspd')) {
     const nowT = Date.now();
     if (lastTap.id === mm.dataset.id && nowT - lastTap.t < 350) { lastTap = { id: null, t: 0 }; toggleReact(mm.dataset.id, '❤️'); return; }
     lastTap = { id: mm.dataset.id, t: nowT };
@@ -1238,11 +1247,13 @@ async function sendVoice(blob, type) {
   const ext = type.includes('mp4') ? 'm4a' : 'webm';
   const path = `${me.id}/voice-${Date.now()}.${ext}`;
   const { error: ue } = await sb.storage.from('media').upload(path, blob, { contentType: type.split(';')[0] });
+  if (ue && isNetErr(ue)) { await enqueue({ kind: 'voice', chat_id: activeChat.id, blob, type }); return; }
   if (ue) { toast('تعذّر رفع الرسالة الصوتية: ' + errText(ue)); return; }
   const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
   const { data, error } = await sb.from('messages').insert({
     chat_id: activeChat.id, sender_id: me.id, kind: 'voice', media_url: url,
   }).select().single();
+  if (error && isNetErr(error)) { await enqueue({ kind: 'voice', chat_id: activeChat.id, blob, type }); return; }
   if (error) { toast('تعذّر الإرسال: ' + errText(error)); return; }
   pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: '🎙 رسالة صوتية' });
   appendMsg(data);
@@ -1785,7 +1796,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220g';
+const APP_VERSION = '20261220h';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -1828,6 +1839,7 @@ function startJobs() {
   setInterval(touchPresence, 60000);
   setInterval(() => { if (!document.hidden) loadChats().then(() => { renderList(); updatePresence(); }); }, 60000);
   setInterval(checkVersion, 600000);
+  setInterval(flushOutbox, 20000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) hiddenAt = Date.now();
     else if (pinSet() && Date.now() - hiddenAt > 60000) lockApp();
@@ -2207,6 +2219,126 @@ async function deleteCallAll(id) {
   renderList();
   toast('حُذفت المكالمة من الطرفين');
 }
+
+/* ---------- الوضع دون اتصال ---------- */
+const OFF = { db: null, flushing: false };
+const isNetErr = e => !navigator.onLine || /fetch|network|failed|load failed/i.test(String(e?.message || e));
+function cacheSet(k, v) { try { localStorage.setItem('c:' + k, JSON.stringify(v)); } catch {} }
+function cacheGet(k) { try { return JSON.parse(localStorage.getItem('c:' + k) || 'null'); } catch { return null; } }
+function useCachedChats() {
+  const c = cacheGet('chats:' + me.id);
+  if (c && !chatList.length) chatList = c;
+  updateUnreadDot();
+}
+function idb() {
+  return new Promise((res, rej) => {
+    if (OFF.db) return res(OFF.db);
+    const r = indexedDB.open('lmlm-outbox', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('q', { keyPath: 'id' });
+    r.onsuccess = () => { OFF.db = r.result; res(OFF.db); };
+    r.onerror = () => rej(r.error);
+  });
+}
+async function qPut(item) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('q', 'readwrite');
+    tx.objectStore('q').put(item);
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+async function qAll() {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const r = db.transaction('q').objectStore('q').getAll();
+    r.onsuccess = () => res(r.result || []);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function qDel(id) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('q', 'readwrite');
+    tx.objectStore('q').delete(id);
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+function addPendingBubble(it) {
+  if (!activeChat || activeChat.id !== it.chat_id) return;
+  if (document.querySelector(`#msgs .m[data-tmp="${it.id}"]`)) return;
+  const div = document.createElement('div');
+  div.className = 'm me pending';
+  div.dataset.tmp = it.id;
+  let content;
+  if (it.kind === 'text') content = `<span class="mtxt">${esc(it.body)}</span>`;
+  else if (it.kind === 'image') content = `<img class="mimg" src="${URL.createObjectURL(it.blob)}" alt="">`;
+  else content = '<div>🎙 رسالة صوتية</div>';
+  div.innerHTML = `${content}<small>${timeOf(it.created)} <span class="clock">${I.clock}</span></small>`;
+  $('msgs').appendChild(div);
+  scrollDown();
+}
+async function showPending(chatId) {
+  document.querySelectorAll('#msgs .m.pending').forEach(el => el.remove());
+  if (!me) return;
+  const items = (await qAll()).filter(x => x.uid === me.id && x.chat_id === chatId).sort((a, b) => a.created - b.created);
+  items.forEach(addPendingBubble);
+}
+async function enqueue(item) {
+  item.uid = me.id;
+  item.id = 'q' + Date.now() + Math.random().toString(36).slice(2, 7);
+  item.created = Date.now();
+  await qPut(item);
+  addPendingBubble(item);
+  updateOfflineBar();
+  toast('ستُرسل عند عودة الاتصال');
+}
+async function sendQueued(it) {
+  try {
+    let row;
+    if (it.kind === 'text') {
+      const { data, error } = await sb.from('messages').insert({ chat_id: it.chat_id, sender_id: me.id, kind: 'text', body: it.body, reply_to: it.reply_to || null }).select().single();
+      if (error) { if (isNetErr(error)) return false; await qDel(it.id); return true; }
+      row = data;
+    } else {
+      const ext = it.kind === 'voice' ? (it.type.includes('mp4') ? 'm4a' : 'webm') : 'jpg';
+      const path = `${me.id}/${it.kind === 'voice' ? 'voice' : 'img'}-${it.created}.${ext}`;
+      const { error: ue } = await sb.storage.from('media').upload(path, it.blob, { contentType: it.type.split(';')[0] });
+      if (ue) { if (isNetErr(ue)) return false; await qDel(it.id); return true; }
+      const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+      const { data, error } = await sb.from('messages').insert({ chat_id: it.chat_id, sender_id: me.id, kind: it.kind, media_url: url }).select().single();
+      if (error) { if (isNetErr(error)) return false; await qDel(it.id); return true; }
+      row = data;
+    }
+    await qDel(it.id);
+    document.querySelector(`#msgs .m[data-tmp="${it.id}"]`)?.remove();
+    if (activeChat && activeChat.id === it.chat_id) { appendMsg(row); scrollDown(); updateTicks(); }
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function flushOutbox() {
+  if (OFF.flushing || !me) return;
+  OFF.flushing = true;
+  try {
+    const items = (await qAll()).filter(x => x.uid === me.id).sort((a, b) => a.created - b.created);
+    for (const it of items) {
+      const ok = await sendQueued(it);
+      if (!ok) break;
+    }
+  } catch {}
+  OFF.flushing = false;
+  updateOfflineBar();
+}
+function updateOfflineBar() { $('offBar').hidden = navigator.onLine; }
+window.addEventListener('online', () => {
+  updateOfflineBar();
+  flushOutbox().then(() => { loadChats().then(renderList); });
+});
+window.addEventListener('offline', updateOfflineBar);
+updateOfflineBar();
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */
 function updateSendBtn() {

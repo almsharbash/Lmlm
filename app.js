@@ -1810,7 +1810,8 @@ async function checkVersion() {
     if (j && j.v && j.v !== APP_VERSION) $('updBanner').hidden = false;
   } catch {}
 }
-$('updBtn').onclick = () => location.reload(true);
+$('updBtn').onclick = () => { location.href = location.pathname + '?update=' + Date.now(); };
+if (location.search.includes('update=')) history.replaceState(null, '', location.pathname);
 
 /* ---------- مهام الخلفية ---------- */
 let jobsStarted = false;

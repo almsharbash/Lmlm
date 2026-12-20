@@ -51,6 +51,7 @@ const I = {
   eye: svg('<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>'),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   backup: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>'),
+  upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>'),
   arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
   arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -275,6 +276,8 @@ function settingsHtml() {
       <button class="srow" data-s="sound">${ic('#f08c1a', I.speaker)}<span class="st">الصوت والرنين</span><small>${soundOn() ? 'مفعّل' : 'مغلق'}</small></button>
       <button class="srow" data-s="fs">${ic('#5b4bd5', I.text)}<span class="st">حجم الخط</span><small>${FS_NAME[fsLevel()]}</small></button>
       <button class="srow" data-s="theme">${ic('#334155', I.moon)}<span class="st">المظهر</span><small>${THEME_NAME[themeLevel()]}</small></button>
+      <button class="srow" data-s="import">${ic('#2b7bd6', I.upload)}<span class="st">استيراد نسخة احتياطية</span></button>
+      <button class="srow" data-s="archive">${ic('#0a7f5f', I.backup)}<span class="st">الأرشيف المستورد للقراءة</span></button>
       <button class="srow" data-s="backup">${ic('#0a7f5f', I.backup)}<span class="st">النسخ الاحتياطي للمحادثات</span></button>
       <button class="srow" data-s="starred">${ic('#f5b400', I.star)}<span class="st">الرسائل المميزة</span></button>
       <button class="srow" data-s="pin">${ic('#334155', I.lock)}<span class="st">قفل التطبيق برمز</span><small>${pinSet() ? 'مفعّل' : 'غير مفعّل'}</small></button>
@@ -313,6 +316,11 @@ function renderList() {
       </div>`).join('') || emptyHtml(I.chat, 'لا توجد محادثات بعد', 'اضغط ✎ لبدء محادثة مع صديق أضفته');
   } else if (tab === 'calls') {
     html = actionRow('newcall', I.phone, 'مكالمة جديدة', '#1faa59') + callRowsHtml();
+  } else if (tab === 'archive') {
+    if (!archData || !archData.chats) html = emptyHtml(I.backup, 'لا توجد نسخة مستوردة', 'استورد ملف النسخة الاحتياطية من الإعدادات لتقرأ محادثاتك هنا');
+    else html = `<div class="row" data-arc-del="1"><span class="ic" style="background:#d93025">${I.trash}</span><div class="info"><div class="nm miss">حذف النسخة المستوردة من هذا الجهاز</div></div></div>`
+      + `<div class="sect">${esc(archData.exported_at ? new Date(archData.exported_at).toLocaleString('ar') : '')}</div>`
+      + archData.chats.map((c, i) => `<div class="row" data-arc-open="${i}">${avatarHtml(c.title || '?', null)}<div class="info"><div class="nm">${esc(c.title || 'محادثة')}</div><div class="pv">${(c.messages || []).length} رسالة</div></div></div>`).join('');
   } else if (tab === 'starred') {
     html = starsList().map(x => {
       const c = chatList.find(y => y.id === x.chat_id);
@@ -338,7 +346,7 @@ function renderList() {
   }
   if (tab === 'chats' && msgHits.length && msgQ && $('search').value.trim() === msgQ) html = hitsHtml() + html;
   if (tab === 'chats' && (showArchived || (cmeta().arch || []).length)) html = archRow() + html;
-  if (tab === 'requests' || tab === 'blocked' || tab === 'starred') html = '<div class="row" data-back="1"><b style="color:#0a2a66">‹ رجوع إلى الإعدادات</b></div>' + html;
+  if (tab === 'requests' || tab === 'blocked' || tab === 'starred' || tab === 'archive') html = '<div class="row" data-back="1"><b style="color:#0a2a66">‹ رجوع إلى الإعدادات</b></div>' + html;
   $('list').innerHTML = html;
 }
 
@@ -374,6 +382,8 @@ function runAction(a) {
   else if (a === 'invite') shareApp();
   else if (a === 'starred') { tab = 'starred'; renderList(); }
   else if (a === 'backup') $('backupModal').hidden = false;
+  else if (a === 'import') $('archInput').click();
+  else if (a === 'archive') loadArchive().then(() => { tab = 'archive'; renderList(); });
   else if (a === 'pin') openPin();
   else if (a === 'fs') { cycleFs(); renderList(); }
   else if (a === 'theme') { cycleTheme(); renderList(); }
@@ -390,6 +400,9 @@ $('list').onclick = async e => {
   if (ub) { await toggleBlock(ub.dataset.unblock); return; }
   if (e.target.closest('[data-newcall]')) { tab = 'contacts'; renderList(); return; }
   if (e.target.closest('[data-st-post]')) { openStatusPost(); return; }
+  if (e.target.closest('[data-arc-del]')) { deleteArchive(); return; }
+  const ao = e.target.closest('[data-arc-open]');
+  if (ao) { openArchChat(Number(ao.dataset.arcOpen)); return; }
   const sv = e.target.closest('[data-st-view]');
   if (sv) { openStatusView(sv.dataset.stView); return; }
   const act = e.target.closest('[data-act]');
@@ -1799,7 +1812,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220i';
+const APP_VERSION = '20261220j';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -2458,6 +2471,78 @@ async function runBackup(kind) {
 $('bkTxt').onclick = () => runBackup('txt');
 $('bkJson').onclick = () => runBackup('json');
 $('bkClose').onclick = () => { $('backupModal').hidden = true; };
+
+/* ---------- استيراد النسخة الاحتياطية (للقراءة) ---------- */
+let archData = null;
+function archDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('lmlm-archive', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('a');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function archPut(v) {
+  const db = await archDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('a', 'readwrite');
+    tx.objectStore('a').put(v, 'backup:' + me.id);
+    tx.oncomplete = () => { db.close(); res(); };
+    tx.onerror = () => rej(tx.error);
+  });
+}
+async function archGet() {
+  const db = await archDb();
+  return new Promise((res, rej) => {
+    const r = db.transaction('a').objectStore('a').get('backup:' + me.id);
+    r.onsuccess = () => { db.close(); res(r.result || null); };
+    r.onerror = () => rej(r.error);
+  });
+}
+async function loadArchive() {
+  try { archData = await archGet(); } catch { archData = null; }
+}
+async function deleteArchive() {
+  if (!(await ask('حذف النسخة المستوردة من هذا الجهاز؟'))) return;
+  await archPut(null);
+  archData = null;
+  renderList();
+  toast('تم حذف النسخة المستوردة');
+}
+function archBubble(m) {
+  const mine = m.from === 'أنا' || m.from === archData?.owner?.name;
+  let content;
+  if (m.kind === 'image' && m.media_url) content = `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">`;
+  else if (m.kind === 'voice' && m.media_url) content = `<audio controls preload="none" src="${esc(m.media_url)}"></audio>`;
+  else if (m.kind === 'location' && m.body) content = locMarkup(m.body);
+  else content = `<span class="mtxt">${esc(m.body || '')}</span>`;
+  return `<div class="m ${mine ? 'me' : 'them'}"><div class="sname">${esc(m.from || '')}</div>${content}<small>${esc(new Date(m.time).toLocaleString('ar'))}</small></div>`;
+}
+function openArchChat(i) {
+  const c = archData?.chats?.[i];
+  if (!c) return;
+  $('archTitle').textContent = c.title || 'محادثة';
+  $('archMsgs').innerHTML = (c.messages || []).map(archBubble).join('') || emptyHtml(I.chat, 'لا توجد رسائل', '');
+  $('archView').hidden = false;
+  $('archMsgs').scrollTop = $('archMsgs').scrollHeight;
+}
+$('archBack').onclick = () => { $('archView').hidden = true; };
+$('archInput').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (data.app !== 'LMLM' || !Array.isArray(data.chats)) throw new Error('ملف غير صالح');
+    await archPut(data);
+    archData = data;
+    toast('تم استيراد ' + data.chats.length + ' محادثة');
+    tab = 'archive';
+    renderList();
+  } catch (err) {
+    toast('تعذّر استيراد الملف: ' + (err.message || 'ملف غير صالح'));
+  }
+};
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */
 function updateSendBtn() {

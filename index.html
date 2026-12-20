@@ -288,6 +288,9 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
 .m.pending{opacity:.85}
 .locbox iframe{width:240px;height:160px;border:0;border-radius:10px;display:block}
 .locopen{display:block;color:var(--acc);font-weight:700;font-size:13px;margin-top:5px;text-decoration:none}
+#archView{position:fixed;inset:0;z-index:50;background:#e9eef5;display:flex;flex-direction:column}
+#archMsgs{flex:1;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:6px;min-height:0}
+html.dark #archView{background:#0e1621}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -577,6 +580,16 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
   </div>
 </div>
 
+<input type="file" id="archInput" accept="application/json,.json" hidden>
+
+<div id="archView" hidden>
+  <header class="chead">
+    <button class="ib back" id="archBack" title="رجوع"><span data-i="back"></span></button>
+    <div class="who" style="cursor:default"><div style="min-width:0"><b id="archTitle"></b><small>نسخة للقراءة فقط</small></div></div>
+  </header>
+  <div id="archMsgs"></div>
+</div>
+
 <div id="toast" hidden></div>
 
 <div id="installBanner" hidden>
@@ -604,6 +617,6 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
   </div>
 </div>
 
-<script type="module" src="app.js?v=20261220i"></script>
+<script type="module" src="app.js?v=20261220j"></script>
 </body>
 </html>

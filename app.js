@@ -304,7 +304,7 @@ function renderList() {
         <div class="meta"><span>${timeOf(c.last?.created_at)}</span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
       </div>`).join('') || emptyHtml(I.chat, 'لا توجد محادثات بعد', 'اضغط ✎ لبدء محادثة مع صديق أضفته');
   } else if (tab === 'calls') {
-    html = actionRow('newcall', I.phone, 'مكالمة جديدة', '#1faa59') + '<div class="sect">الأخيرة</div>' + callRowsHtml();
+    html = actionRow('newcall', I.phone, 'مكالمة جديدة', '#1faa59') + callRowsHtml();
   } else if (tab === 'starred') {
     html = starsList().map(x => {
       const c = chatList.find(y => y.id === x.chat_id);
@@ -403,6 +403,8 @@ $('list').onclick = async e => {
   if (e.target.closest('[data-s-req]')) { tab = 'requests'; renderList(); return; }
   const cb = e.target.closest('button[data-call]');
   if (cb) { startCall(cb.dataset.call, { id: cb.dataset.id, name: cb.dataset.name, photo: cb.dataset.photo }); return; }
+  const cd = e.target.closest('[data-cdetail]');
+  if (cd) { openCallDetail(cd.dataset.cdetail); return; }
   if (tab === 'settings') {
     const s = e.target.closest('[data-s]');
     if (s) runAction(s.dataset.s);
@@ -784,6 +786,21 @@ $('infoBody').onclick = e => {
   if (e.target.closest('#rptBtn')) reportUser(activeChat?.info?.id);
   if (e.target.closest('#addCt')) addContactReq(activeChat?.info?.id);
   if (e.target.closest('#abShare')) shareApp();
+  if (e.target.closest('#cdCall') && cdCur) {
+    const c = cdCur;
+    const other = c.caller_id === me.id ? c.callee : c.caller;
+    $('infoModal').hidden = true;
+    if (other?.id) startCall(c.kind === 'video' ? 'video' : 'audio', { id: other.id, name: other.name, photo: other.photo });
+  }
+  if (e.target.closest('#cdDel') && cdCur) {
+    const a = callHidden();
+    a.push(cdCur.id);
+    localStorage.setItem(callHideKey(), JSON.stringify(a.slice(-300)));
+    cdCur = null;
+    $('infoModal').hidden = true;
+    renderList();
+    toast('حُذفت من السجل على هذا الجهاز');
+  }
 };
 
 function openGroup(mode = 'new', chatId = null) {
@@ -1259,20 +1276,26 @@ function setCallRow(id, status, dur) {
   if (!id) return;
   sb.from('calls').update({ status, duration_sec: dur, updated_at: new Date().toISOString() }).eq('id', id).then(() => refreshCalls());
 }
+const callHideKey = () => 'callhide:' + me.id;
+const callHidden = () => { try { return JSON.parse(localStorage.getItem(callHideKey()) || '[]'); } catch { return []; } };
 function callRowsHtml() {
-  if (!callLog.length) return emptyHtml(I.phone, 'لا توجد مكالمات بعد', 'ستظهر هنا مكالماتك الصوتية والمرئية');
-  return callLog.map(c => {
+  const hidden = callHidden();
+  const list = callLog.filter(c => !hidden.includes(c.id));
+  if (!list.length) return emptyHtml(I.phone, 'لا توجد مكالمات بعد', 'ستظهر هنا مكالماتك الصوتية والمرئية');
+  let lastDay = '';
+  return list.map(c => {
+    const day = dayLabel(c.created_at);
+    const head = day !== lastDay ? `<div class="sect">${day}</div>` : '';
+    lastDay = day;
     const out = c.caller_id === me.id;
     const other = out ? c.callee : c.caller;
     const missed = c.status === 'missed' || c.status === 'declined';
     const label = c.status === 'declined' ? 'مرفوضة' : c.status === 'missed' ? 'فائتة' : (c.duration_sec ? fmtDur(c.duration_sec * 1000) : (out ? 'صادرة' : 'واردة'));
     const video = c.kind === 'video';
-    return `<div class="row" data-direct="${other?.id || ''}" data-name="${esc(other?.name)}" data-photo="${esc(other?.photo || '')}">
+    return head + `<div class="row" data-cdetail="${c.id}">
       ${avatarHtml(other?.name || '?', other?.photo)}
-      <div class="info">
-        <div class="nm ${missed ? 'miss' : ''}">${esc(other?.name || 'مستخدم')}</div>
-        <div class="pv"><span class="cdir ${missed ? 'miss' : ''}">${out ? I.arrowOut : I.arrowIn}</span> ${label} · ${dayLabel(c.created_at)} ${timeOf(c.created_at)}</div>
-      </div>
+      <div class="info"><div class="nm ${missed ? 'miss' : ''}">${esc(other?.name || 'مستخدم')}</div>
+        <div class="pv"><span class="cdir ${missed ? 'miss' : ''}">${out ? I.arrowOut : I.arrowIn}</span> ${label} · ${timeOf(c.created_at)}</div></div>
       <button class="cbtn ${video ? 'v' : ''}" data-call="${video ? 'video' : 'audio'}" data-id="${other?.id || ''}" data-name="${esc(other?.name)}" data-photo="${esc(other?.photo || '')}">${video ? I.video : I.phone}</button>
     </div>`;
   }).join('');
@@ -1759,7 +1782,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220e';
+const APP_VERSION = '20261220f';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -2135,6 +2158,26 @@ $('stInput').onchange = async e => {
     toast('تعذّر تجهيز الصورة');
   }
 };
+
+/* ---------- تفاصيل المكالمة ---------- */
+let cdCur = null;
+function openCallDetail(id) {
+  const c = callLog.find(x => x.id === id);
+  if (!c) return;
+  cdCur = c;
+  const out = c.caller_id === me.id;
+  const other = out ? c.callee : c.caller;
+  const status = c.status === 'declined' ? 'مرفوضة' : c.status === 'missed' ? 'فائتة' : (c.duration_sec ? 'منتهية' : 'بدون رد');
+  $('infoBody').innerHTML = `
+    ${avatarHtml(other?.name || '?', other?.photo, 'big')}
+    <b style="font-size:19px">${esc(other?.name || 'مستخدم')}</b>
+    <div class="info-line">${c.kind === 'video' ? 'مكالمة فيديو' : 'مكالمة صوتية'} · ${out ? 'صادرة' : 'واردة'}</div>
+    <div class="info-line">${status}${c.duration_sec ? ' · المدة ' + fmtDur(c.duration_sec * 1000) : ''}</div>
+    <div class="info-line">${dayLabel(c.created_at)} ${timeOf(c.created_at)}</div>
+    <button class="btn" id="cdCall" style="margin-top:10px">اتصال</button>
+    <button class="btn ghost" id="cdDel" style="color:#d93025;margin-top:6px">حذف من السجل</button>`;
+  $('infoModal').hidden = false;
+}
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */
 function updateSendBtn() {

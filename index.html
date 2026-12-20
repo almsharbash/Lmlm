@@ -439,7 +439,7 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
   </div>
 </div>
 
-<div class="modal" id="askModal" hidden>
+<div class="modal" id="askModal" hidden style="z-index:70">
   <div class="box">
     <h3 id="askText"></h3>
     <div class="bar"><button class="gray" id="askNo">إلغاء</button><button id="askYes">تأكيد</button></div>
@@ -532,6 +532,8 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
   <div class="svprog"><i id="svBar"></i></div>
   <div class="svhead">
     <div><b id="svName"></b><small id="svTime"></small></div>
+    <button type="button" id="svViewers" class="ib" style="color:#fff" title="المشاهدات"><span data-i="eye"></span></button>
+    <button type="button" id="svDel" class="ib" style="color:#fff" title="حذف الحالة"><span data-i="trash"></span></button>
     <button type="button" id="svClose" class="ib" style="color:#fff"><span data-i="close"></span></button>
   </div>
   <img id="svImg" alt="">
@@ -546,6 +548,14 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
     <div id="stColors" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"></div>
     <div class="bar"><button class="gray" id="stCancel">إلغاء</button><button id="stPhoto">صورة</button><button id="stPost">نشر</button></div>
     <input type="file" id="stInput" accept="image/*" hidden>
+  </div>
+</div>
+
+<div class="modal" id="viewersModal" hidden style="z-index:60">
+  <div class="box">
+    <h3>المشاهدات</h3>
+    <div id="viewersList" class="glist"></div>
+    <div class="bar"><button class="gray" id="viewersClose">إغلاق</button></div>
   </div>
 </div>
 

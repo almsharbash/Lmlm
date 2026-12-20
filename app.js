@@ -48,6 +48,7 @@ const I = {
   lock: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
   status: svg('<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="4"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  eye: svg('<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>'),
   arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
   arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -1758,7 +1759,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220d';
+const APP_VERSION = '20261220e';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -1976,6 +1977,13 @@ async function loadStatuses() {
     if (!map.has(s.user_id)) map.set(s.user_id, { uid: s.user_id, name: s.author?.name || '', photo: s.author?.photo || null, items: [] });
     map.get(s.user_id).items.push(s);
   });
+  const ownG = map.get(me.id);
+  if (ownG && ownG.items.length) {
+    const { data: vs } = await sb.from('status_views').select('status_id').in('status_id', ownG.items.map(i => i.id));
+    const cnt = {};
+    (vs || []).forEach(v => { cnt[v.status_id] = (cnt[v.status_id] || 0) + 1; });
+    ownG.items.forEach(i => { i.views = cnt[i.id] || 0; });
+  }
   statusGroups = [...map.values()].sort((a, b) => (a.uid === me.id ? -1 : b.uid === me.id ? 1 : 0));
 }
 function statusRowHtml() {
@@ -1984,7 +1992,7 @@ function statusRowHtml() {
     <div class="info"><div class="nm">حالتي</div><div class="pv">${mine ? 'اضغط لإضافة حالة جديدة' : 'اضغط لنشر حالة تبقى 24 ساعة'}</div></div>
     <span class="ic" style="background:#1faa59">${I.plus}</span></div>`;
   const viewMine = mine ? `<div class="row" data-st-view="${me.id}"><span class="ring seen">${avatarHtml(me.name, me.photo)}</span>
-    <div class="info"><div class="nm">عرض حالتي</div><div class="pv">${mine.items.length} حالة</div></div></div>` : '';
+    <div class="info"><div class="nm">عرض حالتي</div><div class="pv">${mine.items.length} حالة · ${mine.items.reduce((a, i) => a + (i.views || 0), 0)} مشاهدة</div></div></div>` : '';
   const seen = statusSeen();
   const others = statusGroups.filter(g => g.uid !== me.id).map(g => {
     const unseen = g.items.some(i => !seen.includes(i.id));
@@ -2011,6 +2019,9 @@ function showSv() {
   const s = svList[svIdx];
   if (!s) { closeSv(); return; }
   markSeen(s.id);
+  if (s.user_id !== me.id) recordView(s.id);
+  $('svDel').hidden = s.user_id !== me.id;
+  $('svViewers').hidden = s.user_id !== me.id;
   $('svName').textContent = svName;
   $('svTime').textContent = dayLabel(s.created_at) + ' ' + timeOf(s.created_at);
   if (s.kind === 'image' && s.media_url) {
@@ -2045,6 +2056,33 @@ function closeSv() {
 }
 $('svZone').onclick = e => { if (e.clientX < window.innerWidth / 2) svNext(); else svPrev(); };
 $('svClose').onclick = closeSv;
+function recordView(id) {
+  sb.from('status_views').upsert({ status_id: id, viewer_id: me.id }, { onConflict: 'status_id,viewer_id', ignoreDuplicates: true }).then(() => {});
+}
+$('svViewers').onclick = async () => {
+  const s = svList[svIdx];
+  if (!s) return;
+  clearTimeout(svTimer);
+  const { data } = await sb.from('status_views').select('viewed_at, viewer:profiles!viewer_id(name, photo)')
+    .eq('status_id', s.id).order('viewed_at', { ascending: false });
+  $('viewersList').innerHTML = (data || []).map(v => `<div class="grow2">${avatarHtml(v.viewer?.name || '', v.viewer?.photo, 'small')}<span style="flex:1">${esc(v.viewer?.name || '')}</span><small style="color:var(--mut)">${timeOf(v.viewed_at)}</small></div>`).join('')
+    || emptyHtml(I.eye, 'لا توجد مشاهدات بعد', '');
+  $('viewersModal').hidden = false;
+};
+$('viewersClose').onclick = () => { $('viewersModal').hidden = true; showSv(); };
+$('svDel').onclick = async () => {
+  const s = svList[svIdx];
+  if (!s || s.user_id !== me.id) return;
+  if (!(await ask('حذف هذه الحالة نهائياً؟'))) return;
+  clearTimeout(svTimer);
+  const { error } = await sb.from('statuses').delete().eq('id', s.id);
+  if (error) { toast('تعذّر الحذف: ' + errText(error)); showSv(); return; }
+  svList.splice(svIdx, 1);
+  await loadStatuses();
+  if (!svList.length) { toast('تم حذف الحالة'); closeSv(); return; }
+  if (svIdx >= svList.length) svIdx = svList.length - 1;
+  showSv();
+};
 
 /* نشر الحالة */
 const ST_COLORS = ['#0a2a66', '#1faa59', '#7c5cd6', '#e0453a', '#f08c1a', '#0a7f5f', '#334155', '#be185d'];

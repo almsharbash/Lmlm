@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a2a66">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>تثبيت LMLM</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:system-ui,Tahoma,"Segoe UI",sans-serif;background:linear-gradient(160deg,#0a2a66,#1a4fa8);color:#fff;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{background:#fff;color:#111827;border-radius:22px;padding:26px;width:min(92vw,380px);text-align:center;box-shadow:0 10px 40px #0005}
+.card img{width:96px;height:96px;border-radius:22px;box-shadow:0 4px 14px #0a2a6655}
+h1{margin:12px 0 6px;color:#0a2a66;font-size:24px}
+p{margin:6px 0;color:#4b5563;line-height:1.7}
+button{width:100%;margin-top:16px;padding:16px;border:0;border-radius:16px;background:#0a2a66;color:#fff;font-size:18px;font-weight:800;cursor:pointer}
+.steps{text-align:start;background:#f3f6fb;border-radius:14px;padding:14px 16px;margin-top:16px;font-size:15px;line-height:1.9}
+.hidden{display:none!important}
+.ok{color:#1faa59;font-weight:800;font-size:18px;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="card">
+  <img src="icon-192.png" alt="LMLM">
+  <h1>تطبيق LMLM</h1>
+  <p>مراسلة آمنة للعائلة والأصدقاء، بالرسائل والصور والمكالمات.</p>
+  <button id="installBtn" class="hidden">تثبيت التطبيق بضغطة واحدة</button>
+  <div id="fallback" class="steps hidden">
+    <b>لتثبيت التطبيق:</b><br>
+    ١. اضغط النقاط الثلاث ⋮ في أعلى متصفح Chrome.<br>
+    ٢. اختر <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.<br>
+    ٣. اضغط <b>تثبيت</b>.
+  </div>
+  <div id="done" class="ok hidden">تم التثبيت، افتح التطبيق من الشاشة الرئيسية ✓</div>
+  <button id="openBtn" style="background:#1faa59">فتح التطبيق</button>
+</div>
+<script>
+let deferred = null;
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+if (standalone) location.replace('./');
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferred = e;
+  document.getElementById('installBtn').classList.remove('hidden');
+});
+window.addEventListener('appinstalled', () => {
+  document.getElementById('installBtn').classList.add('hidden');
+  document.getElementById('done').classList.remove('hidden');
+});
+document.getElementById('installBtn').onclick = async () => {
+  if (!deferred) return;
+  deferred.prompt();
+  await deferred.userChoice;
+  deferred = null;
+};
+document.getElementById('openBtn').onclick = () => { location.href = './'; };
+setTimeout(() => { if (!deferred && !standalone) document.getElementById('fallback').classList.remove('hidden'); }, 2500);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

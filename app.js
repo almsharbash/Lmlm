@@ -496,6 +496,7 @@ async function openChat(id, title, photo, info = {}) {
     .order('created_at', { ascending: true }).limit(300);
   const data = res.error ? (cacheGet('msgs:' + id) || []) : (cacheSet('msgs:' + id, res.data.slice(-150)), res.data);
   await loadMembers(id);
+  await loadOnceViews();
   (data || []).forEach(appendMsg);
   showPending(id);
   loadChatTtl(id);
@@ -534,7 +535,7 @@ function appendMsg(m) {
   const sender = (!mine && activeChat?.isGroup) ? `<div class="sname">${esc(membersOf[m.sender_id]?.name || 'عضو')}</div>` : '';
   const media = m.kind === 'voice' && m.media_url
     ? vpMarkup(m)
-    : (m.kind === 'reminder' && m.body ? remMarkup(m.body) : m.kind === 'location' && m.body ? locMarkup(m.body) : (m.kind === 'image' && m.media_url ? `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : `<span class="mtxt">${esc(m.body)}</span>`));
+    : m.kind === 'image' && m.view_once ? onceMarkup(m) : (m.kind === 'reminder' && m.body ? remMarkup(m.body) : m.kind === 'location' && m.body ? locMarkup(m.body) : (m.kind === 'image' && m.media_url ? `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : `<span class="mtxt">${esc(m.body)}</span>`));
   const rq = m.reply_to ? (msgById.get(m.reply_to) || null) : null;
   const quote = m.reply_to ? `<div class="quote"><b>${esc(rq ? (rq.sender_id === me.id ? 'أنت' : (membersOf[rq.sender_id]?.name || '')) : '')}</b>${esc(rq ? (rq.kind === 'image' ? '📷 صورة' : rq.kind === 'voice' ? '🎙 رسالة صوتية' : (rq.body || '')) : 'رسالة')}</div>` : '';
   const content = quote + sender + media;
@@ -904,18 +905,18 @@ async function shrink(file, max = 1280) {
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   return new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
 }
-async function sendImage(file) {
+async function sendImage(file, once = false) {
   if (!activeChat || !file || !once('img', 1500)) return;
   let blob = file;
   try { blob = (await shrink(file)) || file; } catch {}
   const ext = blob.type === 'image/png' ? 'png' : 'jpg';
   const path = `${me.id}/img-${Date.now()}.${ext}`;
   const { error: ue } = await sb.storage.from('media').upload(path, blob, { contentType: blob.type || 'image/jpeg' });
-  if (ue && isNetErr(ue)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg' }); return; }
+  if (ue && isNetErr(ue)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg', once: !!once }); return; }
   if (ue) { toast('تعذّر رفع الصورة: ' + errText(ue)); return; }
   const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
-  const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'image', media_url: url, expires_at: ttlExp() }).select().single();
-  if (error && isNetErr(error)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg' }); return; }
+  const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'image', media_url: once ? null : url, body: once ? path : null, view_once: !!once, expires_at: ttlExp() }).select().single();
+  if (error && isNetErr(error)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg', once: !!once }); return; }
   if (error) { toast('تعذّر الإرسال: ' + errText(error)); return; }
   appendMsg(data);
   scrollDown();
@@ -925,17 +926,19 @@ async function sendImage(file) {
   pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: '📷 صورة' });
 }
 $('attachBtn').onclick = () => { $('attachSheet').hidden = false; };
-$('attGallery').onclick = () => { $('attachSheet').hidden = true; $('imgInput').click(); };
+$('attGallery').onclick = () => { onceNext = false; $('attachSheet').hidden = true; $('imgInput').click(); };
 $('attCamera').onclick = () => { $('attachSheet').hidden = true; $('camInput').click(); };
 $('attCancel').onclick = () => { $('attachSheet').hidden = true; };
 $('attachSheet').onclick = e => { if (e.target === $('attachSheet')) $('attachSheet').hidden = true; };
 $('camInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendImage(f); };
-$('imgInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendImage(f); };
+$('imgInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; const o = onceNext; onceNext = false; if (f) sendImage(f, o); };
 $('lightbox').onclick = () => { $('lightbox').hidden = true; };
 msgsEl.addEventListener('contextmenu', e => e.preventDefault());
 msgsEl.addEventListener('selectstart', e => e.preventDefault());
 msgsEl.addEventListener('click', e => {
   const mm = e.target.closest('.m');
+  const ob = e.target.closest('[data-once]');
+  if (ob) { openOnce(ob.dataset.once); return; }
   if (selMode && mm) { toggleSel(mm.dataset.id); return; }
   if (mm && mm.dataset.id && !e.target.closest('.mimg,.vpb,.vspd')) {
     const nowT = Date.now();
@@ -1817,7 +1820,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220k';
+const APP_VERSION = '20261220l';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -2331,7 +2334,7 @@ async function sendQueued(it) {
       const { error: ue } = await sb.storage.from('media').upload(path, it.blob, { contentType: it.type.split(';')[0] });
       if (ue) { if (isNetErr(ue)) return false; await qDel(it.id); return true; }
       const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
-      const { data, error } = await sb.from('messages').insert({ chat_id: it.chat_id, sender_id: me.id, kind: it.kind, media_url: url }).select().single();
+      const { data, error } = await sb.from('messages').insert({ chat_id: it.chat_id, sender_id: me.id, kind: it.kind, media_url: it.once ? null : url, body: it.once ? path : null, view_once: !!it.once }).select().single();
       if (error) { if (isNetErr(error)) return false; await qDel(it.id); return true; }
       row = data;
     }
@@ -2681,6 +2684,58 @@ $('rlGo').onclick = async () => {
   $('lPass').value = '';
   toast('تم تغيير كلمة المرور، سجّل الدخول الآن');
 };
+
+/* ---------- صورة تُعرض مرة واحدة ---------- */
+let onceNext = false;
+const onceViewed = new Set();
+async function loadOnceViews() {
+  onceViewed.clear();
+  if (!me) return;
+  const { data } = await sb.from('msg_views').select('message_id').eq('viewer_id', me.id);
+  (data || []).forEach(v => onceViewed.add(v.message_id));
+}
+function onceMarkup(m) {
+  if (m.sender_id === me.id) return '<div class="once">📷 صورة تُعرض مرة واحدة</div>';
+  if (onceViewed.has(m.id)) return '<div class="once">📷 تم فتح الصورة</div>';
+  return `<button type="button" class="onceBtn" data-once="${m.id}">📷 صورة تُعرض مرة واحدة · اضغط للعرض</button>`;
+}
+$('attOnce').onclick = () => { onceNext = true; $('attachSheet').hidden = true; $('imgInput').click(); };
+async function openOnce(id) {
+  const m = msgById.get(id);
+  if (!m || !m.body || onceViewed.has(id)) return;
+  toast('جارٍ فتح الصورة...');
+  try {
+    const { data, error } = await sb.storage.from('media').createSignedUrl(m.body, 120);
+    if (error || !data) throw error || new Error('no url');
+    const blob = await (await fetch(data.signedUrl)).blob();
+    const bmp = await createImageBitmap(blob);
+    const cv = $('onceCanvas');
+    const scale = Math.min(1, (window.innerWidth * 0.96) / bmp.width, (window.innerHeight * 0.82) / bmp.height);
+    cv.width = Math.round(bmp.width * scale);
+    cv.height = Math.round(bmp.height * scale);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    if (bmp.close) bmp.close();
+  } catch {
+    toast('تعذّر فتح الصورة، تحقق من الإنترنت');
+    return;
+  }
+  onceViewed.add(id);
+  sb.from('msg_views').upsert({ message_id: id, viewer_id: me.id }, { onConflict: 'message_id,viewer_id', ignoreDuplicates: true }).then(() => {});
+  $('onceView').hidden = false;
+  const el = document.querySelector(`#msgs .m[data-id="${id}"]`);
+  const b = el && el.querySelector('.onceBtn');
+  if (b) b.outerHTML = '<div class="once">📷 تم فتح الصورة</div>';
+}
+function closeOnce() {
+  const cv = $('onceCanvas');
+  cv.width = 1;
+  cv.height = 1;
+  $('onceView').hidden = true;
+}
+$('onceClose').onclick = closeOnce;
+document.addEventListener('visibilitychange', () => { if (document.hidden) closeOnce(); });
+$('onceView').addEventListener('contextmenu', e => e.preventDefault());
+$('onceView').addEventListener('selectstart', e => e.preventDefault());
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */
 function updateSendBtn() {

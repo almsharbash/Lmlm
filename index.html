@@ -295,6 +295,13 @@ html.dark #archView{background:#0e1621}
 .rem b{display:block;font-size:14px}
 .rem small{color:#7a8698}
 html.dark .rem{background:#2a2a1f;color:#e6edf5}
+#onceView{position:fixed;inset:0;z-index:65;background:#000;display:flex;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#onceCanvas{max-width:100%;max-height:100%}
+.onceTop{position:absolute;top:14px;inset-inline:12px;display:flex;align-items:center;justify-content:space-between;color:#fff;font-size:14px}
+.onceHint{position:absolute;bottom:22px;color:#ffffffaa;font-size:13px}
+.onceBtn{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #d6dde8;border-radius:12px;padding:10px 12px;font-weight:700;color:var(--hd);font-size:14px}
+.once{font-size:14px;color:var(--mut);display:flex;align-items:center;gap:6px}
+html.dark .onceBtn{background:#223040;color:#e6edf5;border-color:#2d3d50}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -513,6 +520,7 @@ html.dark .rem{background:#2a2a1f;color:#e6edf5}
 
 <div class="modal sheetwrap" id="attachSheet" hidden>
   <div class="sheet">
+    <button id="attOnce"><span data-i="image"></span>صورة تُعرض مرة واحدة</button>
     <button id="attGallery"><span data-i="image"></span>صورة من المعرض</button>
     <button id="attCamera"><span data-i="cam"></span>التقاط صورة بالكاميرا</button>
     <hr>
@@ -640,6 +648,12 @@ html.dark .rem{background:#2a2a1f;color:#e6edf5}
   </div>
 </div>
 
+<div id="onceView" hidden>
+  <canvas id="onceCanvas"></canvas>
+  <div class="onceTop"><span>صورة تُعرض مرة واحدة</span><button type="button" id="onceClose" class="ib" style="color:#fff"><span data-i="close"></span></button></div>
+  <div class="onceHint">لا يمكن حفظ هذه الصورة أو نسخها</div>
+</div>
+
 <div id="toast" hidden></div>
 
 <div id="installBanner" hidden>
@@ -667,6 +681,6 @@ html.dark .rem{background:#2a2a1f;color:#e6edf5}
   </div>
 </div>
 
-<script type="module" src="app.js?v=20261220k"></script>
+<script type="module" src="app.js?v=20261220l"></script>
 </body>
 </html>

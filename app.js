@@ -792,15 +792,8 @@ $('infoBody').onclick = e => {
     $('infoModal').hidden = true;
     if (other?.id) startCall(c.kind === 'video' ? 'video' : 'audio', { id: other.id, name: other.name, photo: other.photo });
   }
-  if (e.target.closest('#cdDel') && cdCur) {
-    const a = callHidden();
-    a.push(cdCur.id);
-    localStorage.setItem(callHideKey(), JSON.stringify(a.slice(-300)));
-    cdCur = null;
-    $('infoModal').hidden = true;
-    renderList();
-    toast('حُذفت من السجل على هذا الجهاز');
-  }
+  if (e.target.closest('#cdDel') && cdCur) hideCallForMe(cdCur.id);
+  if (e.target.closest('#cdAll') && cdCur) deleteCallAll(cdCur.id);
 };
 
 function openGroup(mode = 'new', chatId = null) {
@@ -1269,7 +1262,16 @@ async function loadCallLog() {
     .or(`caller_id.eq.${me.id},callee_id.eq.${me.id}`)
     .order('created_at', { ascending: false })
     .limit(100);
-  if (!error) callLog = data || [];
+  if (error) return;
+  const { data: hs } = await sb.from('call_hides').select('call_id').eq('user_id', me.id);
+  const hidden = new Set((hs || []).map(x => x.call_id));
+  const legacy = callHidden();
+  if (legacy.length) {
+    await sb.from('call_hides').upsert(legacy.map(id => ({ user_id: me.id, call_id: id })), { onConflict: 'user_id,call_id', ignoreDuplicates: true });
+    legacy.forEach(id => hidden.add(id));
+    localStorage.removeItem(callHideKey());
+  }
+  callLog = (data || []).filter(c => !hidden.has(c.id));
 }
 async function refreshCalls() { await loadCallLog(); if (tab === 'calls') renderList(); }
 function setCallRow(id, status, dur) {
@@ -1279,8 +1281,7 @@ function setCallRow(id, status, dur) {
 const callHideKey = () => 'callhide:' + me.id;
 const callHidden = () => { try { return JSON.parse(localStorage.getItem(callHideKey()) || '[]'); } catch { return []; } };
 function callRowsHtml() {
-  const hidden = callHidden();
-  const list = callLog.filter(c => !hidden.includes(c.id));
+  const list = callLog;
   if (!list.length) return emptyHtml(I.phone, 'لا توجد مكالمات بعد', 'ستظهر هنا مكالماتك الصوتية والمرئية');
   let lastDay = '';
   return list.map(c => {
@@ -1782,7 +1783,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220f';
+const APP_VERSION = '20261220g';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -2175,8 +2176,30 @@ function openCallDetail(id) {
     <div class="info-line">${status}${c.duration_sec ? ' · المدة ' + fmtDur(c.duration_sec * 1000) : ''}</div>
     <div class="info-line">${dayLabel(c.created_at)} ${timeOf(c.created_at)}</div>
     <button class="btn" id="cdCall" style="margin-top:10px">اتصال</button>
-    <button class="btn ghost" id="cdDel" style="color:#d93025;margin-top:6px">حذف من السجل</button>`;
+    <button class="btn ghost" id="cdDel" style="margin-top:6px">حذف من سجلي</button>
+    <button class="btn ghost" id="cdAll" style="color:#d93025;margin-top:6px">حذف للجميع</button>`;
   $('infoModal').hidden = false;
+}
+
+/* ---------- حذف المكالمات من القاعدة ---------- */
+async function hideCallForMe(id) {
+  const { error } = await sb.from('call_hides').upsert({ user_id: me.id, call_id: id }, { onConflict: 'user_id,call_id', ignoreDuplicates: true });
+  if (error) { toast('تعذّر الحذف: ' + errText(error)); return; }
+  callLog = callLog.filter(c => c.id !== id);
+  cdCur = null;
+  $('infoModal').hidden = true;
+  renderList();
+  toast('حُذفت من سجلّك');
+}
+async function deleteCallAll(id) {
+  if (!(await ask('حذف هذه المكالمة من سجل الطرفين؟'))) return;
+  const { error } = await sb.from('calls').delete().eq('id', id);
+  if (error) { toast('تعذّر الحذف: ' + errText(error)); return; }
+  callLog = callLog.filter(c => c.id !== id);
+  cdCur = null;
+  $('infoModal').hidden = true;
+  renderList();
+  toast('حُذفت المكالمة من الطرفين');
 }
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */

@@ -265,6 +265,13 @@ html.dark .vspd{background:#223040;color:#e6edf5}
 #updBanner span{flex:1}
 #updBanner button{background:#fff;color:var(--acc);border-radius:14px;padding:6px 12px;font-weight:700}
 .recwave{display:flex}
+.m .edited{font-size:11px;color:#7a8698}
+#lockScreen{position:fixed;inset:0;z-index:70;background:linear-gradient(160deg,#0a2a66,#1a4fa8);display:flex;align-items:center;justify-content:center}
+.lockbox{background:#fff;border-radius:20px;padding:26px;width:min(90vw,340px);text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center}
+.lockbox img{width:72px;height:72px;border-radius:18px}
+.lockbox input{width:100%;padding:13px;border:1px solid #d6dde8;border-radius:14px;font-size:20px;text-align:center;letter-spacing:8px}
+.lockbox button{width:100%;background:var(--hd);color:#fff;border-radius:14px;padding:12px;font-weight:700}
+html.dark .lockbox{background:#17212b;color:#e6edf5}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -409,6 +416,8 @@ html.dark .vspd{background:#223040;color:#e6edf5}
       <button data-emo="👍">👍</button><button data-emo="❤️">❤️</button><button data-emo="😂">😂</button>
       <button data-emo="😮">😮</button><button data-emo="😢">😢</button><button data-emo="🙏">🙏</button>
     </div>
+    <button id="shEdit"><span data-i="pencil"></span>تعديل</button>
+    <button id="shStar"><span data-i="star"></span><span id="shStarT">تمييز بنجمة</span></button>
     <button id="shSelect"><span data-i="check"></span>تحديد</button>
     <button id="shReply"><span data-i="reply"></span>رد</button>
     <button id="shForward"><span data-i="forward"></span>إعادة توجيه</button>
@@ -489,6 +498,23 @@ html.dark .vspd{background:#223040;color:#e6edf5}
 <div id="updBanner" hidden>
   <span>يتوفر تحديث جديد للتطبيق</span>
   <button id="updBtn">تحديث الآن</button>
+</div>
+
+<div id="lockScreen" hidden>
+  <div class="lockbox">
+    <img src="icon-192.png" alt="">
+    <b style="font-size:18px">LMLM مقفل</b>
+    <input id="lockPin" type="password" inputmode="numeric" maxlength="6" placeholder="••••">
+    <button id="lockBtn">فتح</button>
+  </div>
+</div>
+
+<div class="modal" id="pinModal" hidden>
+  <div class="box">
+    <h3>رمز قفل التطبيق</h3>
+    <input id="pinNew" type="password" inputmode="numeric" maxlength="6" placeholder="من 4 إلى 6 أرقام">
+    <div class="bar"><button class="gray" id="pinCancel">إلغاء</button><button id="pinSave">حفظ</button></div>
+  </div>
 </div>
 
 <div id="toast" hidden></div>

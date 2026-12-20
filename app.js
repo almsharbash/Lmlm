@@ -44,6 +44,8 @@ const I = {
   play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
   share: svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'),
+  star: svg('<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>'),
+  lock: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
   arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
   arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -183,6 +185,7 @@ async function start() {
   subscribe();
   setupPush();
   startJobs();
+  lockApp();
   if (!isInstalled() && !localStorage.getItem('bannerOff')) $('installBanner').hidden = false;
 }
 function showAuth() { $('auth').hidden = false; $('app').hidden = true; }
@@ -262,6 +265,8 @@ function settingsHtml() {
       <button class="srow" data-s="sound">${ic('#f08c1a', I.speaker)}<span class="st">الصوت والرنين</span><small>${soundOn() ? 'مفعّل' : 'مغلق'}</small></button>
       <button class="srow" data-s="fs">${ic('#5b4bd5', I.text)}<span class="st">حجم الخط</span><small>${FS_NAME[fsLevel()]}</small></button>
       <button class="srow" data-s="theme">${ic('#334155', I.moon)}<span class="st">المظهر</span><small>${THEME_NAME[themeLevel()]}</small></button>
+      <button class="srow" data-s="starred">${ic('#f5b400', I.star)}<span class="st">الرسائل المميزة</span></button>
+      <button class="srow" data-s="pin">${ic('#334155', I.lock)}<span class="st">قفل التطبيق برمز</span><small>${pinSet() ? 'مفعّل' : 'غير مفعّل'}</small></button>
       <button class="srow" data-s="blocked">${ic('#d93025', I.ban)}<span class="st">المحظورون</span></button>
       <button class="srow" data-s="invite">${ic('#0a7f5f', I.share)}<span class="st">دعوة صديق ومشاركة التطبيق</span></button>
       <button class="srow" data-s="pushdiag">${ic('#64748b', I.info)}<span class="st">تشخيص الإشعارات</span></button>
@@ -297,6 +302,12 @@ function renderList() {
       </div>`).join('') || emptyHtml(I.chat, 'لا توجد محادثات بعد', 'اضغط ✎ لبدء محادثة مع صديق أضفته');
   } else if (tab === 'calls') {
     html = actionRow('newcall', I.phone, 'مكالمة جديدة', '#1faa59') + '<div class="sect">الأخيرة</div>' + callRowsHtml();
+  } else if (tab === 'starred') {
+    html = starsList().map(x => {
+      const c = chatList.find(y => y.id === x.chat_id);
+      const preview = x.kind === 'image' ? '📷 صورة' : x.kind === 'voice' ? '🎙 رسالة صوتية' : (x.body || '');
+      return `<div class="row" data-open-chat="${x.chat_id}">${avatarHtml(c?.title || '?', c?.photo)}<div class="info"><div class="nm">${esc(c?.title || 'محادثة')}</div><div class="pv">${esc(preview)}</div></div><div class="meta"><span>${dayLabel(x.created_at)}</span></div></div>`;
+    }).join('') || emptyHtml(I.star, 'لا توجد رسائل مميزة', 'اضغط مطولاً على رسالة واختر "تمييز بنجمة"');
   } else if (tab === 'blocked') {
     html = blockedProfiles.map(u => `<div class="row">${avatarHtml(u.name, u.photo)}<div class="info"><div class="nm">${esc(u.name)}</div><div class="pv">#${esc(u.code)}</div></div><button class="mini" data-unblock="${u.id}">إلغاء الحظر</button></div>`).join('')
       || emptyHtml(I.ban, 'لا يوجد مستخدمون محظورون', '');
@@ -314,8 +325,9 @@ function renderList() {
         <div class="meta"><span><button class="mini" data-acc="${r.id}">قبول</button> <button class="mini gray" data-dec="${r.id}">رفض</button></span></div>
       </div>`).join('') || emptyHtml(I.userPlus, 'لا توجد طلبات', 'ستظهر هنا طلبات الصداقة الواردة');
   }
+  if (tab === 'chats' && msgHits.length && msgQ && $('search').value.trim() === msgQ) html = hitsHtml() + html;
   if (tab === 'chats' && (showArchived || (cmeta().arch || []).length)) html = archRow() + html;
-  if (tab === 'requests' || tab === 'blocked') html = '<div class="row" data-back="1"><b style="color:#0a2a66">‹ رجوع إلى الإعدادات</b></div>' + html;
+  if (tab === 'requests' || tab === 'blocked' || tab === 'starred') html = '<div class="row" data-back="1"><b style="color:#0a2a66">‹ رجوع إلى الإعدادات</b></div>' + html;
   $('list').innerHTML = html;
 }
 
@@ -329,7 +341,7 @@ $('btnSearchTop').onclick = () => {
   $('searchBar').hidden = !$('searchBar').hidden;
   if (!$('searchBar').hidden) $('search').focus();
 };
-$('search').oninput = renderList;
+$('search').oninput = () => { renderList(); runMsgSearch(); };
 
 /* القائمة المنسدلة */
 $('btnMenu').onclick = e => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; };
@@ -349,6 +361,8 @@ function runAction(a) {
   else if (a === 'notif') enableNotifs();
   else if (a === 'pushdiag') pushDiag();
   else if (a === 'invite') shareApp();
+  else if (a === 'starred') { tab = 'starred'; renderList(); }
+  else if (a === 'pin') openPin();
   else if (a === 'fs') { cycleFs(); renderList(); }
   else if (a === 'theme') { cycleTheme(); renderList(); }
   else if (a === 'blocked') { tab = 'blocked'; renderList(); }
@@ -483,11 +497,11 @@ function appendMsg(m) {
   const sender = (!mine && activeChat?.isGroup) ? `<div class="sname">${esc(membersOf[m.sender_id]?.name || 'عضو')}</div>` : '';
   const media = m.kind === 'voice' && m.media_url
     ? vpMarkup(m)
-    : (m.kind === 'image' && m.media_url ? `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : esc(m.body));
+    : (m.kind === 'image' && m.media_url ? `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : `<span class="mtxt">${esc(m.body)}</span>`);
   const rq = m.reply_to ? (msgById.get(m.reply_to) || null) : null;
   const quote = m.reply_to ? `<div class="quote"><b>${esc(rq ? (rq.sender_id === me.id ? 'أنت' : (membersOf[rq.sender_id]?.name || '')) : '')}</b>${esc(rq ? (rq.kind === 'image' ? '📷 صورة' : rq.kind === 'voice' ? '🎙 رسالة صوتية' : (rq.body || '')) : 'رسالة')}</div>` : '';
   const content = quote + sender + media;
-  div.innerHTML = `${content}<div class="rx"></div><small>${timeOf(m.created_at)}${mine ? ` <span class="tick" data-tick="${m.id}">✓</span>` : ''}</small>`;
+  div.innerHTML = `${content}<div class="rx"></div><small>${m.edited_at ? 'معدّلة · ' : ''}${timeOf(m.created_at)}${mine ? ` <span class="tick" data-tick="${m.id}">✓</span>` : ''}</small>`;
   $('msgs').appendChild(div);
 }
 
@@ -558,6 +572,8 @@ function openSheet(id) {
   if (!m) return;
   sheetId = id;
   $('shDelete').hidden = m.sender_id !== me.id;
+  $('shEdit').hidden = !(m.sender_id === me.id && m.kind === 'text' && Date.now() - Date.parse(m.created_at) < 15 * 60000);
+  $('shStarT').textContent = isStarred(m.id) ? 'إلغاء التمييز' : 'تمييز بنجمة';
   $('sheet').hidden = false;
 }
 $('shCancel').onclick = () => { $('sheet').hidden = true; };
@@ -582,6 +598,26 @@ $('sendForm').onsubmit = async e => {
   if (!once('send', 700)) return;
   const text = $('msgInput').value.trim();
   if (!text || !activeChat) return;
+  if (editId) {
+    const id = editId;
+    editId = null;
+    clearReply();
+    const { error } = await sb.from('messages').update({ body: text, edited_at: new Date().toISOString() }).eq('id', id).eq('sender_id', me.id);
+    if (error) { toast('تعذّر التعديل: ' + errText(error)); return; }
+    $('msgInput').value = '';
+    updateSendBtn();
+    const m = msgById.get(id);
+    if (m) { m.body = text; m.edited_at = new Date().toISOString(); }
+    const el = document.querySelector(`#msgs .m[data-id="${id}"]`);
+    if (el) {
+      el.dataset.body = text;
+      const t = el.querySelector('.mtxt');
+      if (t) t.textContent = text;
+      const sm = el.querySelector('small');
+      if (sm && !sm.textContent.includes('معدّلة')) sm.textContent = 'معدّلة · ' + sm.textContent;
+    }
+    return;
+  }
   $('msgInput').value = '';
   const replyId = replyTo?.id || null;
   clearReply();
@@ -853,6 +889,11 @@ msgsEl.addEventListener('selectstart', e => e.preventDefault());
 msgsEl.addEventListener('click', e => {
   const mm = e.target.closest('.m');
   if (selMode && mm) { toggleSel(mm.dataset.id); return; }
+  if (mm && !e.target.closest('.mimg,.vpb,.vspd')) {
+    const nowT = Date.now();
+    if (lastTap.id === mm.dataset.id && nowT - lastTap.t < 350) { lastTap = { id: null, t: 0 }; toggleReact(mm.dataset.id, '❤️'); return; }
+    lastTap = { id: mm.dataset.id, t: nowT };
+  }
   const vs = e.target.closest('.vspd');
   if (vs) { vpSpeed(vs.closest('.vp')); return; }
   const vb = e.target.closest('.vpb');
@@ -871,7 +912,7 @@ $('reactBar').onclick = e => {
 /* ---------- الرد وإعادة التوجيه والمغادرة ومؤشر الكتابة ---------- */
 let replyTo = null, typingCh = null, typingClear = null, lastTyping = 0;
 
-function clearReply() { replyTo = null; $('replyBar').hidden = true; }
+function clearReply() { replyTo = null; editId = null; $('replyBar').hidden = true; }
 $('rbClose').onclick = clearReply;
 
 $('shReply').onclick = () => {
@@ -1712,7 +1753,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220b';
+const APP_VERSION = '20261220c';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -1752,6 +1793,8 @@ function startJobs() {
   setInterval(() => { if (!document.hidden) loadChats().then(() => { renderList(); updatePresence(); }); }, 60000);
   setInterval(checkVersion, 600000);
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (pinSet() && Date.now() - hiddenAt > 60000) lockApp();
     if (!document.hidden) {
       touchPresence();
       checkVersion();
@@ -1806,6 +1849,106 @@ async function addContactReq(uid) {
   $('infoModal').hidden = true;
   toast('تم إرسال طلب الإضافة إلى جهات الاتصال');
 }
+
+/* ---------- التعديل والمميزة والبحث والقفل ---------- */
+let editId = null, lastTap = { id: null, t: 0 }, hiddenAt = 0;
+let msgHits = [], msgQ = '', msgTimer = null;
+
+$('shEdit').onclick = () => {
+  const m = msgById.get(sheetId);
+  $('sheet').hidden = true;
+  if (!m) return;
+  editId = m.id;
+  replyTo = null;
+  $('rbName').textContent = 'تعديل الرسالة';
+  $('rbText').textContent = m.body || '';
+  $('replyBar').hidden = false;
+  $('msgInput').value = m.body || '';
+  updateSendBtn();
+  $('msgInput').focus();
+};
+
+const starKey = () => 'stars:' + me.id;
+const starsList = () => { try { return JSON.parse(localStorage.getItem(starKey()) || '[]'); } catch { return []; } };
+const isStarred = id => starsList().some(x => x.id === id);
+function toggleStar(m) {
+  let a = starsList();
+  if (a.some(x => x.id === m.id)) a = a.filter(x => x.id !== m.id);
+  else a.unshift({ id: m.id, chat_id: m.chat_id, body: m.body || '', kind: m.kind, created_at: m.created_at });
+  localStorage.setItem(starKey(), JSON.stringify(a.slice(0, 200)));
+}
+$('shStar').onclick = () => {
+  const m = msgById.get(sheetId);
+  $('sheet').hidden = true;
+  if (!m) return;
+  toggleStar(m);
+  toast(isStarred(m.id) ? 'أُضيفت إلى المميزة' : 'أُزيلت من المميزة');
+};
+
+function runMsgSearch() {
+  clearTimeout(msgTimer);
+  const q = $('search').value.trim();
+  if (q.length < 2) { msgHits = []; msgQ = ''; if (tab === 'chats') renderList(); return; }
+  msgTimer = setTimeout(async () => {
+    const ids = chatList.map(c => c.id);
+    if (!ids.length) return;
+    const safe = q.replace(/[%_,()]/g, '');
+    const { data, error } = await sb.from('messages').select('id, chat_id, body, created_at, kind')
+      .in('chat_id', ids).ilike('body', '%' + safe + '%')
+      .order('created_at', { ascending: false }).limit(30);
+    if (error) return;
+    msgQ = q;
+    msgHits = data || [];
+    if (tab === 'chats') renderList();
+  }, 350);
+}
+function hitsHtml() {
+  return '<div class="sect">الرسائل</div>' + msgHits.map(h => {
+    const c = chatList.find(x => x.id === h.chat_id);
+    return `<div class="row" data-open-chat="${h.chat_id}">${avatarHtml(c?.title || '?', c?.photo)}<div class="info"><div class="nm">${esc(c?.title || 'محادثة')}</div><div class="pv">${esc(h.body || '')}</div></div><div class="meta"><span>${dayLabel(h.created_at)}</span></div></div>`;
+  }).join('') + '<div class="sect">المحادثات</div>';
+}
+
+/* قفل التطبيق برمز */
+const pinSet = () => !!localStorage.getItem('pinHash');
+async function sha(t) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+function lockApp() {
+  if (!pinSet()) return;
+  $('lockScreen').hidden = false;
+  $('lockPin').value = '';
+  setTimeout(() => $('lockPin').focus(), 150);
+}
+$('lockBtn').onclick = async () => {
+  const ok = (await sha($('lockPin').value.trim())) === localStorage.getItem('pinHash');
+  if (!ok) { toast('الرمز غير صحيح'); $('lockPin').value = ''; return; }
+  $('lockScreen').hidden = true;
+};
+$('lockPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('lockBtn').click(); });
+function openPin() {
+  if (pinSet()) {
+    ask('هل تريد إلغاء قفل التطبيق؟').then(ok => {
+      if (!ok) return;
+      localStorage.removeItem('pinHash');
+      toast('تم إلغاء القفل');
+      renderList();
+    });
+    return;
+  }
+  $('pinNew').value = '';
+  $('pinModal').hidden = false;
+}
+$('pinCancel').onclick = () => { $('pinModal').hidden = true; };
+$('pinSave').onclick = async () => {
+  const v = $('pinNew').value.trim();
+  if (!/^\d{4,6}$/.test(v)) { toast('الرمز من 4 إلى 6 أرقام'); return; }
+  localStorage.setItem('pinHash', await sha(v));
+  $('pinModal').hidden = true;
+  toast('تم تفعيل قفل التطبيق');
+  renderList();
+};
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */
 function updateSendBtn() {

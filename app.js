@@ -87,7 +87,8 @@ function openAbout() {
     <div class="info-line">الإصدار ${APP_VERSION}</div>
     <div class="info-line" style="text-align:center">منصة <a href="https://almsharbash.github.io/gogo1982/" target="_blank" rel="noopener" style="color:var(--acc);font-weight:700;margin-inline-start:4px">كلمات</a></div>
     <div class="info-line" style="text-align:center"><a href="mailto:kalimat2026go@gmail.com" style="color:var(--acc);font-weight:700">Yasser-Alhussen</a></div>
-    <button class="btn" id="abShare" style="margin-top:10px">مشاركة التطبيق</button>`;
+    <button class="btn ghost" id="abCheck" style="margin-top:10px">التحقق من التحديث</button>
+    <button class="btn" id="abShare" style="margin-top:8px">مشاركة التطبيق</button>`;
   $('infoModal').hidden = false;
 }
 
@@ -786,6 +787,7 @@ $('infoBody').onclick = e => {
   if (e.target.closest('#rptBtn')) reportUser(activeChat?.info?.id);
   if (e.target.closest('#addCt')) addContactReq(activeChat?.info?.id);
   if (e.target.closest('#abShare')) shareApp();
+  if (e.target.closest('#abCheck')) checkVersion(true);
   if (e.target.closest('#cdCall') && cdCur) {
     const c = cdCur;
     const other = c.caller_id === me.id ? c.callee : c.caller;
@@ -1803,12 +1805,15 @@ async function touchPresence() {
 }
 
 /* ---------- تحديث التطبيق ---------- */
-async function checkVersion() {
+async function checkVersion(manual) {
   try {
     const r = await fetch('version.json?ts=' + Date.now(), { cache: 'no-store' });
     const j = await r.json();
     if (j && j.v && j.v !== APP_VERSION) $('updBanner').hidden = false;
-  } catch {}
+    else if (manual) toast('أنت تستخدم أحدث إصدار (' + APP_VERSION + ')');
+  } catch {
+    if (manual) toast('تعذّر التحقق، تحقق من اتصال الإنترنت');
+  }
 }
 $('updBtn').onclick = () => { location.href = location.pathname + '?update=' + Date.now(); };
 if (location.search.includes('update=')) history.replaceState(null, '', location.pathname);

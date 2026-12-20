@@ -291,6 +291,10 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
 #archView{position:fixed;inset:0;z-index:50;background:#e9eef5;display:flex;flex-direction:column}
 #archMsgs{flex:1;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:6px;min-height:0}
 html.dark #archView{background:#0e1621}
+.rem{border-inline-start:3px solid #f08c1a;padding:5px 9px;background:#fff7ea;border-radius:8px;color:#222}
+.rem b{display:block;font-size:14px}
+.rem small{color:#7a8698}
+html.dark .rem{background:#2a2a1f;color:#e6edf5}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -311,6 +315,7 @@ html.dark #archView{background:#0e1621}
       <button class="btn">دخول</button>
     </form>
     <button type="button" id="forgot">نسيت كلمة المرور؟</button>
+    <button type="button" id="recLogin">استرداد برمز الاسترداد</button>
     <form id="regForm" hidden>
       <input id="rName" placeholder="اسمك" required maxlength="40">
       <input id="rCode" placeholder="رقمك المكوّن من 6 أرقام (مثل 123456)" inputmode="numeric" maxlength="6" required>
@@ -458,6 +463,7 @@ html.dark #archView{background:#0e1621}
   <div class="sheet">
     <button id="csInfo"><span data-i="info"></span>معلومات الجهة</button>
     <button id="csSearch"><span data-i="search"></span>بحث في المحادثة</button>
+    <button id="csTtl"><span data-i="backup"></span>الرسائل المؤقتة</button>
     <button id="csWall"><span data-i="image"></span>خلفية المحادثة</button>
     <button id="csWallReset"><span data-i="close"></span>الخلفية الافتراضية</button>
     <hr>
@@ -510,6 +516,7 @@ html.dark #archView{background:#0e1621}
     <button id="attGallery"><span data-i="image"></span>صورة من المعرض</button>
     <button id="attCamera"><span data-i="cam"></span>التقاط صورة بالكاميرا</button>
     <hr>
+    <button id="attRem"><span data-i="bell"></span>تذكير</button>
     <button id="attLoc"><span data-i="pin"></span>مشاركة موقعي الحالي</button>
     <button id="attCancel">إلغاء</button>
   </div>
@@ -590,6 +597,49 @@ html.dark #archView{background:#0e1621}
   <div id="archMsgs"></div>
 </div>
 
+<div class="modal sheetwrap" id="ttlModal" hidden style="z-index:40">
+  <div class="sheet">
+    <div style="padding:8px 22px;color:var(--mut);font-size:14px">الحالي: <b id="ttlNow"></b></div>
+    <div id="ttlList">
+      <button data-ttl="0"><span data-i="close"></span>إيقاف</button>
+      <button data-ttl="3600"><span data-i="backup"></span>ساعة واحدة</button>
+      <button data-ttl="86400"><span data-i="backup"></span>24 ساعة</button>
+      <button data-ttl="604800"><span data-i="backup"></span>أسبوع</button>
+    </div>
+    <hr>
+    <button id="ttlClose">إغلاق</button>
+  </div>
+</div>
+
+<div class="modal" id="remModal" hidden>
+  <div class="box">
+    <h3>تذكير جديد</h3>
+    <input id="remTitle" placeholder="عنوان التذكير (مثل: زيارة الجدة)" maxlength="80">
+    <input id="remAt" type="datetime-local">
+    <div class="bar"><button class="gray" id="remCancel">إلغاء</button><button id="remSave">حفظ</button></div>
+  </div>
+</div>
+
+<div class="modal" id="recCodeModal" hidden>
+  <div class="box">
+    <h3>رمز استرداد كلمة المرور</h3>
+    <p style="color:var(--mut);font-size:14px;margin:0">استخدمه لإعادة تعيين كلمة المرور إن نسيتها، دون الحاجة إلى البريد. احفظه في مكان آمن، ولا يُعرض مرة أخرى.</p>
+    <div id="recShow" style="font-size:20px;font-weight:800;letter-spacing:2px;text-align:center;direction:ltr;padding:10px;background:var(--bg);border-radius:12px;min-height:44px"></div>
+    <button id="recMake" class="btn">إنشاء رمز جديد</button>
+    <div class="bar"><button class="gray" id="recClose">إغلاق</button></div>
+  </div>
+</div>
+
+<div class="modal" id="recLoginModal" hidden>
+  <div class="box">
+    <h3>استرداد بالرمز</h3>
+    <input id="rlEmail" type="email" placeholder="البريد الإلكتروني">
+    <input id="rlCode" placeholder="رمز الاسترداد" style="direction:ltr;letter-spacing:2px">
+    <input id="rlPass" type="password" placeholder="كلمة المرور الجديدة (8 أحرف على الأقل)">
+    <div class="bar"><button class="gray" id="rlCancel">إلغاء</button><button id="rlGo">تغيير</button></div>
+  </div>
+</div>
+
 <div id="toast" hidden></div>
 
 <div id="installBanner" hidden>
@@ -617,6 +667,6 @@ html.dark #archView{background:#0e1621}
   </div>
 </div>
 
-<script type="module" src="app.js?v=20261220j"></script>
+<script type="module" src="app.js?v=20261220k"></script>
 </body>
 </html>

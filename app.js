@@ -52,6 +52,7 @@ const I = {
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   backup: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>'),
   upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>'),
+  hourglass: svg('<path d="M6 2h12M6 22h12M7 2c0 5 5 6 5 10s-5 5-5 10M17 2c0 5-5 6-5 10s5 5 5 10"/>'),
   arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
   arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -116,7 +117,7 @@ const dayLabel = iso => {
   if (d.toDateString() === y.toDateString()) return 'أمس';
   return d.toLocaleDateString('ar', { day: 'numeric', month: 'long', year: 'numeric' });
 };
-const previewOf = m => !m ? 'ابدأ المحادثة' : (m.sender_id === me?.id ? 'أنت: ' : '') + (m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : m.kind === 'location' ? '📍 موقع' : (m.body || ''));
+const previewOf = m => !m ? 'ابدأ المحادثة' : (m.sender_id === me?.id ? 'أنت: ' : '') + (m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : m.kind === 'location' ? '📍 موقع' : m.kind === 'reminder' ? '⏰ تذكير' : (m.body || ''));
 const emptyHtml = (icon, t, s) => `<div class="empty2"><div class="big">${icon}</div><b>${esc(t)}</b><span>${esc(s)}</span></div>`;
 
 let me = null, tab = 'chats', activeChat = null;
@@ -188,6 +189,7 @@ async function start() {
   if (!profile) { showAuth(); $('authErr').textContent = 'لا يوجد ملف شخصي لهذا الحساب'; return; }
   if (!error) cacheSet('me:' + session.user.id, p);
   me = profile;
+  checkNewDevice();
   $('auth').hidden = true;
   $('app').hidden = false;
   await refresh();
@@ -276,6 +278,7 @@ function settingsHtml() {
       <button class="srow" data-s="sound">${ic('#f08c1a', I.speaker)}<span class="st">الصوت والرنين</span><small>${soundOn() ? 'مفعّل' : 'مغلق'}</small></button>
       <button class="srow" data-s="fs">${ic('#5b4bd5', I.text)}<span class="st">حجم الخط</span><small>${FS_NAME[fsLevel()]}</small></button>
       <button class="srow" data-s="theme">${ic('#334155', I.moon)}<span class="st">المظهر</span><small>${THEME_NAME[themeLevel()]}</small></button>
+      <button class="srow" data-s="recovery">${ic('#7c5cd6', I.lock)}<span class="st">رمز استرداد كلمة المرور</span></button>
       <button class="srow" data-s="import">${ic('#2b7bd6', I.upload)}<span class="st">استيراد نسخة احتياطية</span></button>
       <button class="srow" data-s="archive">${ic('#0a7f5f', I.backup)}<span class="st">الأرشيف المستورد للقراءة</span></button>
       <button class="srow" data-s="backup">${ic('#0a7f5f', I.backup)}<span class="st">النسخ الاحتياطي للمحادثات</span></button>
@@ -383,6 +386,7 @@ function runAction(a) {
   else if (a === 'starred') { tab = 'starred'; renderList(); }
   else if (a === 'backup') $('backupModal').hidden = false;
   else if (a === 'import') $('archInput').click();
+  else if (a === 'recovery') openRecovery();
   else if (a === 'archive') loadArchive().then(() => { tab = 'archive'; renderList(); });
   else if (a === 'pin') openPin();
   else if (a === 'fs') { cycleFs(); renderList(); }
@@ -488,12 +492,13 @@ async function openChat(id, title, photo, info = {}) {
   $('msgs').innerHTML = '';
   $('csearchBar').hidden = true;
   $('cq').value = '';
-  const res = await sb.from('messages').select('*').eq('chat_id', id)
+  const res = await sb.from('messages').select('*').eq('chat_id', id).or('expires_at.is.null,expires_at.gt.' + new Date().toISOString())
     .order('created_at', { ascending: true }).limit(300);
   const data = res.error ? (cacheGet('msgs:' + id) || []) : (cacheSet('msgs:' + id, res.data.slice(-150)), res.data);
   await loadMembers(id);
   (data || []).forEach(appendMsg);
   showPending(id);
+  loadChatTtl(id);
   const fu = (data || []).find(m => m.sender_id !== me.id && Date.parse(m.created_at) > prevRead);
   if (fu) {
     const el = document.querySelector(`#msgs .m[data-id="${fu.id}"]`);
@@ -529,7 +534,7 @@ function appendMsg(m) {
   const sender = (!mine && activeChat?.isGroup) ? `<div class="sname">${esc(membersOf[m.sender_id]?.name || 'عضو')}</div>` : '';
   const media = m.kind === 'voice' && m.media_url
     ? vpMarkup(m)
-    : (m.kind === 'location' && m.body ? locMarkup(m.body) : (m.kind === 'image' && m.media_url ? `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : `<span class="mtxt">${esc(m.body)}</span>`));
+    : (m.kind === 'reminder' && m.body ? remMarkup(m.body) : m.kind === 'location' && m.body ? locMarkup(m.body) : (m.kind === 'image' && m.media_url ? `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : `<span class="mtxt">${esc(m.body)}</span>`));
   const rq = m.reply_to ? (msgById.get(m.reply_to) || null) : null;
   const quote = m.reply_to ? `<div class="quote"><b>${esc(rq ? (rq.sender_id === me.id ? 'أنت' : (membersOf[rq.sender_id]?.name || '')) : '')}</b>${esc(rq ? (rq.kind === 'image' ? '📷 صورة' : rq.kind === 'voice' ? '🎙 رسالة صوتية' : (rq.body || '')) : 'رسالة')}</div>` : '';
   const content = quote + sender + media;
@@ -655,7 +660,7 @@ $('sendForm').onsubmit = async e => {
   clearReply();
   updateSendBtn();
   const { data, error } = await sb.from('messages').insert({
-    chat_id: activeChat.id, sender_id: me.id, kind: 'text', body: text.slice(0, 4000), reply_to: replyId,
+    chat_id: activeChat.id, sender_id: me.id, kind: 'text', body: text.slice(0, 4000), reply_to: replyId, expires_at: ttlExp(),
   }).select().single();
   if (error) { if (isNetErr(error)) { await enqueue({ kind: 'text', chat_id: activeChat.id, body: text, reply_to: replyId }); return; } return toast('تعذّر الإرسال: ' + errText(error)); }
   pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: text.slice(0, 120) });
@@ -756,10 +761,10 @@ function notifsHtml() {
   const items = loadNotifs();
   if (!items.length) return emptyHtml(I.bell, 'لا توجد إشعارات بعد', 'ستظهر هنا الرسائل والمكالمات وطلبات الصداقة الجديدة');
   return items.map(n => {
-    const icon = n.type === 'msg' ? I.chat : n.type === 'req' ? I.userPlus : (n.body.includes('فيديو') ? I.video : I.phone);
-    const attr = n.type === 'msg' ? `data-open-chat="${esc(n.ref)}"`
+    const icon = n.type === 'msg' ? I.chat : n.type === 'req' ? I.userPlus : n.type === 'rem' ? I.bell : n.type === 'sec' ? I.lock : (n.body.includes('فيديو') ? I.video : I.phone);
+    const attr = (n.type === 'msg' || n.type === 'rem') ? `data-open-chat="${esc(n.ref)}"`
       : n.type === 'call' ? `data-call-back="${esc(n.ref)}" data-name="${esc(n.title)}"`
-      : 'data-s-req="1"';
+      : n.type === 'sec' ? '' : 'data-s-req="1"';
     return `<div class="row ${n.read ? '' : 'unread'}" ${attr}>
       <div class="nicon">${icon}</div>
       <div class="info"><div class="nm">${esc(n.title)}</div><div class="pv">${esc(n.body)}</div></div>
@@ -909,7 +914,7 @@ async function sendImage(file) {
   if (ue && isNetErr(ue)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg' }); return; }
   if (ue) { toast('تعذّر رفع الصورة: ' + errText(ue)); return; }
   const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
-  const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'image', media_url: url }).select().single();
+  const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'image', media_url: url, expires_at: ttlExp() }).select().single();
   if (error && isNetErr(error)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg' }); return; }
   if (error) { toast('تعذّر الإرسال: ' + errText(error)); return; }
   appendMsg(data);
@@ -1267,7 +1272,7 @@ async function sendVoice(blob, type) {
   if (ue) { toast('تعذّر رفع الرسالة الصوتية: ' + errText(ue)); return; }
   const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
   const { data, error } = await sb.from('messages').insert({
-    chat_id: activeChat.id, sender_id: me.id, kind: 'voice', media_url: url,
+    chat_id: activeChat.id, sender_id: me.id, kind: 'voice', media_url: url, expires_at: ttlExp(),
   }).select().single();
   if (error && isNetErr(error)) { await enqueue({ kind: 'voice', chat_id: activeChat.id, blob, type }); return; }
   if (error) { toast('تعذّر الإرسال: ' + errText(error)); return; }
@@ -1638,7 +1643,7 @@ function subscribe() {
         renderList();
         if (m.sender_id !== me.id && !viewing && !cmHas('mutes', m.chat_id)) {
           const c = chatList.find(x => x.id === m.chat_id);
-          addNotif('msg', c?.title || 'رسالة جديدة', m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : m.kind === 'location' ? '📍 موقع' : (m.body || ''), m.chat_id, 'm:' + m.id);
+          addNotif('msg', c?.title || 'رسالة جديدة', m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : m.kind === 'location' ? '📍 موقع' : m.kind === 'reminder' ? '⏰ تذكير' : (m.body || ''), m.chat_id, 'm:' + m.id);
         }
       });
     })
@@ -1812,7 +1817,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220j';
+const APP_VERSION = '20261220k';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -1856,6 +1861,8 @@ function startJobs() {
   setInterval(() => { if (!document.hidden) loadChats().then(() => { renderList(); updatePresence(); }); }, 60000);
   setInterval(checkVersion, 600000);
   setInterval(flushOutbox, 20000);
+  setInterval(checkReminders, 60000);
+  checkReminders();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) hiddenAt = Date.now();
     else if (pinSet() && Date.now() - hiddenAt > 60000) lockApp();
@@ -1882,6 +1889,7 @@ function blobToDataUrl(blob) {
   });
 }
 $('csWall').onclick = () => { $('chatSheet').hidden = true; $('wallInput').click(); };
+$('csTtl').onclick = () => { $('chatSheet').hidden = true; $('ttlNow').textContent = TTL_NAME[activeChat?.ttl || 0] || 'إيقاف'; $('ttlModal').hidden = false; };
 $('csWallReset').onclick = () => {
   $('chatSheet').hidden = true;
   if (!activeChat) return;
@@ -2370,7 +2378,7 @@ function shareLocation() {
   toast('جارٍ تحديد موقعك...');
   navigator.geolocation.getCurrentPosition(async pos => {
     const body = `${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`;
-    const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'location', body }).select().single();
+    const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'location', body, expires_at: ttlExp() }).select().single();
     if (error) { toast(isNetErr(error) ? 'مشاركة الموقع تحتاج اتصالاً بالإنترنت' : 'تعذّر الإرسال: ' + errText(error)); return; }
     appendMsg(data);
     scrollDown();
@@ -2542,6 +2550,136 @@ $('archInput').onchange = async e => {
   } catch (err) {
     toast('تعذّر استيراد الملف: ' + (err.message || 'ملف غير صالح'));
   }
+};
+
+/* ---------- الرسائل المؤقتة ---------- */
+const TTL_NAME = { 0: 'إيقاف', 3600: 'ساعة واحدة', 86400: '24 ساعة', 604800: 'أسبوع' };
+function ttlExp() {
+  const t = activeChat?.ttl || 0;
+  return t ? new Date(Date.now() + t * 1000).toISOString() : null;
+}
+async function loadChatTtl(id) {
+  const { data } = await sb.from('chat_settings').select('ttl_seconds').eq('chat_id', id).maybeSingle();
+  if (activeChat && activeChat.id === id) activeChat.ttl = data?.ttl_seconds || 0;
+}
+$('ttlList').onclick = async e => {
+  const b = e.target.closest('[data-ttl]');
+  if (!b || !activeChat) return;
+  const v = Number(b.dataset.ttl);
+  const { error } = await sb.from('chat_settings').upsert({ chat_id: activeChat.id, ttl_seconds: v, updated_by: me.id }, { onConflict: 'chat_id' });
+  if (error) { toast('تعذّر الحفظ: ' + errText(error)); return; }
+  activeChat.ttl = v;
+  $('ttlModal').hidden = true;
+  toast(v ? 'الرسائل الجديدة تختفي بعد ' + TTL_NAME[v] : 'تم إيقاف الرسائل المؤقتة');
+};
+$('ttlClose').onclick = () => { $('ttlModal').hidden = true; };
+
+/* ---------- التذكيرات ---------- */
+function remMarkup(body) {
+  let d = {};
+  try { d = JSON.parse(body); } catch {}
+  return `<div class="rem"><b>⏰ ${esc(d.title || 'تذكير')}</b><small>${esc(d.at ? new Date(d.at).toLocaleString('ar') : '')}</small></div>`;
+}
+$('attRem').onclick = () => { $('attachSheet').hidden = true; $('remTitle').value = ''; $('remAt').value = ''; $('remModal').hidden = false; };
+$('remCancel').onclick = () => { $('remModal').hidden = true; };
+$('remSave').onclick = async () => {
+  const title = $('remTitle').value.trim().slice(0, 80);
+  const at = $('remAt').value;
+  if (!title || !at || !activeChat) { toast('اكتب العنوان والموعد'); return; }
+  const when = new Date(at);
+  if (isNaN(when) || when < new Date(Date.now() - 60000)) { toast('اختر موعداً في المستقبل'); return; }
+  const body = JSON.stringify({ title, at: when.toISOString() });
+  const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'reminder', body, expires_at: ttlExp() }).select().single();
+  if (error) { toast('تعذّر الحفظ: ' + errText(error)); return; }
+  $('remModal').hidden = true;
+  appendMsg(data);
+  scrollDown();
+  updateTicks();
+  await loadChats();
+  renderList();
+  pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: '⏰ تذكير' });
+};
+async function checkReminders() {
+  if (!me || !chatList.length) return;
+  const ids = chatList.map(c => c.id);
+  const since = new Date(Date.now() - 7 * 86400000).toISOString();
+  const { data } = await sb.from('messages').select('id, chat_id, body, created_at')
+    .in('chat_id', ids).eq('kind', 'reminder').gte('created_at', since).limit(200);
+  (data || []).forEach(r => {
+    let d;
+    try { d = JSON.parse(r.body); } catch { return; }
+    const at = Date.parse(d.at);
+    if (!at || at > Date.now() || at < Date.now() - 86400000) return;
+    const key = 'remdone:' + r.id;
+    if (cacheGet(key)) return;
+    cacheSet(key, 1);
+    addNotif('rem', 'تذكير: ' + d.title, 'حان موعد التذكير', r.chat_id, 'rem:' + r.id);
+  });
+}
+
+/* ---------- تنبيه الدخول من جهاز جديد ---------- */
+function deviceName() {
+  const u = navigator.userAgent;
+  const os = /Android/i.test(u) ? 'أندرويد' : /iPhone|iPad/i.test(u) ? 'آيفون' : /Windows/i.test(u) ? 'ويندوز' : /Mac/i.test(u) ? 'ماك' : 'جهاز';
+  const br = /Edg/i.test(u) ? 'Edge' : /Chrome/i.test(u) ? 'Chrome' : /Safari/i.test(u) ? 'Safari' : 'متصفح';
+  return os + ' - ' + br;
+}
+async function checkNewDevice() {
+  let did = localStorage.getItem('deviceId');
+  if (!did) {
+    did = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
+    localStorage.setItem('deviceId', did);
+  }
+  const name = deviceName();
+  const { data: rows } = await sb.from('login_devices').select('device_id').eq('user_id', me.id);
+  const known = (rows || []).some(r => r.device_id === did);
+  if (rows && rows.length && !known) addNotif('sec', 'تسجيل دخول من جهاز جديد', 'الجهاز: ' + name + '. إن لم يكن لك فغيّر كلمة المرور.', null, 'sec:' + did);
+  await sb.from('login_devices').upsert({ user_id: me.id, device_id: did, device_name: name, last_seen: new Date().toISOString() }, { onConflict: 'user_id,device_id' });
+}
+
+/* ---------- رمز الاسترداد ---------- */
+const RC_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function makeRecoveryCode() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  let s = '';
+  for (const x of b) s += RC_CHARS[x % RC_CHARS.length];
+  return s.match(/.{4}/g).join('-');
+}
+function openRecovery() {
+  $('recShow').textContent = '';
+  $('recCodeModal').hidden = false;
+}
+$('recMake').onclick = async () => {
+  if (!once('recmake', 3000)) return;
+  const code = makeRecoveryCode();
+  const hash = await sha(normCode(code));
+  const { error } = await sb.from('recovery_codes').upsert({ user_id: me.id, code_hash: hash, created_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) { toast('تعذّر إنشاء الرمز: ' + errText(error)); return; }
+  $('recShow').textContent = code;
+  toast('احفظ الرمز الآن، فلن يُعرض مرة أخرى');
+};
+$('recClose').onclick = () => { $('recCodeModal').hidden = true; $('recShow').textContent = ''; };
+$('recLogin').onclick = () => {
+  $('rlEmail').value = $('lEmail').value.trim();
+  $('rlCode').value = '';
+  $('rlPass').value = '';
+  $('recLoginModal').hidden = false;
+};
+$('rlCancel').onclick = () => { $('recLoginModal').hidden = true; };
+$('rlGo').onclick = async () => {
+  const email = $('rlEmail').value.trim();
+  const code = normCode($('rlCode').value);
+  const pass = $('rlPass').value;
+  if (!email || code.length < 8) { toast('أدخل البريد ورمز الاسترداد'); return; }
+  if (pass.length < 8) { toast('كلمة المرور الجديدة 8 أحرف على الأقل'); return; }
+  const { data, error } = await sb.rpc('reset_password_with_code', { p_email: email, p_code: code, p_new: pass });
+  if (error) { toast('تعذّر التغيير: ' + errText(error)); return; }
+  if (!data) { toast('البريد أو الرمز غير صحيح'); return; }
+  $('recLoginModal').hidden = true;
+  $('lEmail').value = email;
+  $('lPass').value = '';
+  toast('تم تغيير كلمة المرور، سجّل الدخول الآن');
 };
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */

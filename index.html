@@ -259,6 +259,11 @@ html.dark .m.picked{background:#2b5278}
 .vtime{font-size:12px;color:var(--mut);min-width:34px;text-align:start}
 html.dark .vbars i{background:#3d4f66}
 html.dark .vbars i.on{background:#6ab0ff}
+.vspd{background:#eef3fb;border-radius:12px;padding:3px 8px;font-size:12px;font-weight:700;color:var(--hd);flex:none;min-width:38px}
+html.dark .vspd{background:#223040;color:#e6edf5}
+#updBanner{position:fixed;top:0;inset-inline:0;z-index:31;background:var(--acc);color:#fff;display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:14px;box-shadow:0 2px 8px #0004}
+#updBanner span{flex:1}
+#updBanner button{background:#fff;color:var(--acc);border-radius:14px;padding:6px 12px;font-weight:700}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -475,6 +480,11 @@ html.dark .vbars i.on{background:#6ab0ff}
     <hr>
     <button id="attCancel">إلغاء</button>
   </div>
+</div>
+
+<div id="updBanner" hidden>
+  <span>يتوفر تحديث جديد للتطبيق</span>
+  <button id="updBtn">تحديث الآن</button>
 </div>
 
 <div id="toast" hidden></div>

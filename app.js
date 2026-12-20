@@ -176,6 +176,7 @@ async function start() {
   await refresh();
   subscribe();
   setupPush();
+  startJobs();
   if (!isInstalled() && !localStorage.getItem('bannerOff')) $('installBanner').hidden = false;
 }
 function showAuth() { $('auth').hidden = false; $('app').hidden = true; }
@@ -208,7 +209,7 @@ async function loadChats() {
   const ids = (mine || []).map(m => m.chat_id);
   if (!ids.length) { chatList = []; updateUnreadDot(); return; }
   const [o, r, g] = await Promise.all([
-    sb.from('chat_members').select('chat_id, user:profiles!user_id(id, name, photo, code, bio, city, link)').in('chat_id', ids).neq('user_id', me.id),
+    sb.from('chat_members').select('chat_id, user:profiles!user_id(id, name, photo, code, bio, city, link, last_seen)').in('chat_id', ids).neq('user_id', me.id),
     sb.from('chats').select('id, kind, name, created_at').in('id', ids),
     sb.from('messages').select('chat_id, sender_id, body, kind, created_at').in('chat_id', ids).order('created_at', { ascending: false }).limit(500),
   ]);
@@ -422,6 +423,7 @@ async function openChat(id, title, photo, info = {}) {
   $('btnCallA').hidden = $('btnCallV').hidden = !!info?.__group;
   clearReply();
   openTyping(id);
+  updatePresence();
   seen.clear();
   msgById.clear();
   lastDay = '';
@@ -842,6 +844,8 @@ msgsEl.addEventListener('selectstart', e => e.preventDefault());
 msgsEl.addEventListener('click', e => {
   const mm = e.target.closest('.m');
   if (selMode && mm) { toggleSel(mm.dataset.id); return; }
+  const vs = e.target.closest('.vspd');
+  if (vs) { vpSpeed(vs.closest('.vp')); return; }
   const vb = e.target.closest('.vpb');
   if (vb) { vpToggle(vb.closest('.vp')); return; }
   const im = e.target.closest('.mimg');
@@ -1649,7 +1653,16 @@ const fmtSec = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s /
 function vpMarkup(m) {
   const seed = [...String(m.id)].reduce((a, c) => a + c.charCodeAt(0), 0);
   const bars = Array.from({ length: 28 }, (_, i) => `<i style="height:${6 + ((seed * (i + 3)) % 17)}px"></i>`).join('');
-  return `<div class="vp" data-src="${esc(m.media_url)}"><button type="button" class="vpb">${I.play}</button><div class="vbars">${bars}</div><span class="vtime">0:00</span></div>`;
+  return `<div class="vp" data-src="${esc(m.media_url)}"><button type="button" class="vpb">${I.play}</button><div class="vbars">${bars}</div><span class="vtime">0:00</span><button type="button" class="vspd">1x</button></div>`;
+}
+const VP_RATES = [1, 1.5, 2];
+function vpSpeed(root) {
+  const src = root.dataset.src;
+  if (!vAudio.has(src)) { const a = new Audio(src); a.preload = 'metadata'; vAudio.set(src, a); }
+  const a = vAudio.get(src);
+  a._rate = VP_RATES[(VP_RATES.indexOf(a._rate || 1) + 1) % VP_RATES.length];
+  a.playbackRate = a._rate;
+  root.querySelector('.vspd').textContent = a._rate + 'x';
 }
 function vpPaint(root, ratio) {
   const bars = root.querySelectorAll('.vbars i');
@@ -1660,6 +1673,7 @@ function vpToggle(root) {
   const src = root.dataset.src;
   if (!vAudio.has(src)) { const a = new Audio(src); a.preload = 'metadata'; vAudio.set(src, a); }
   const a = vAudio.get(src);
+  a.playbackRate = a._rate || 1;
   const btn = root.querySelector('.vpb');
   const time = root.querySelector('.vtime');
   if (!a.paused) { a.pause(); btn.innerHTML = I.play; return; }
@@ -1683,6 +1697,55 @@ async function shareApp() {
   }
   try { await navigator.clipboard.writeText(text); toast('تم نسخ رابط الدعوة، أرسله لصديقك'); }
   catch { toast(url); }
+}
+
+/* ---------- آخر ظهور ---------- */
+const APP_VERSION = '20261220a';
+function presenceText(info) {
+  if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
+  const t = Date.parse(info.last_seen);
+  if (Date.now() - t < 120000) return 'متصل الآن';
+  const same = new Date(t).toDateString() === new Date().toDateString();
+  return 'آخر ظهور ' + (same ? 'اليوم ' : dayLabel(info.last_seen) + ' ') + timeOf(info.last_seen);
+}
+function updatePresence() {
+  if (!activeChat || activeChat.isGroup) return;
+  if (typingUntil[activeChat.id] && typingUntil[activeChat.id].until > Date.now()) return;
+  const c = chatList.find(x => x.id === activeChat.id);
+  if (c) $('cSub').textContent = presenceText(c.info);
+}
+async function touchPresence() {
+  if (!me) return;
+  await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', me.id);
+}
+
+/* ---------- تحديث التطبيق ---------- */
+async function checkVersion() {
+  try {
+    const r = await fetch('version.json?ts=' + Date.now(), { cache: 'no-store' });
+    const j = await r.json();
+    if (j && j.v && j.v !== APP_VERSION) $('updBanner').hidden = false;
+  } catch {}
+}
+$('updBtn').onclick = () => location.reload(true);
+
+/* ---------- مهام الخلفية ---------- */
+let jobsStarted = false;
+function startJobs() {
+  if (jobsStarted) return;
+  jobsStarted = true;
+  touchPresence();
+  checkVersion();
+  setInterval(touchPresence, 60000);
+  setInterval(() => { if (!document.hidden) loadChats().then(() => { renderList(); updatePresence(); }); }, 60000);
+  setInterval(checkVersion, 600000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      touchPresence();
+      checkVersion();
+      loadChats().then(() => { renderList(); updatePresence(); });
+    }
+  });
 }
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */

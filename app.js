@@ -915,7 +915,7 @@ async function sendImage(file, once = false) {
   if (ue && isNetErr(ue)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg', once: !!once }); return; }
   if (ue) { toast('تعذّر رفع الصورة: ' + errText(ue)); return; }
   const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
-  const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'image', media_url: once ? null : url, body: once ? path : null, view_once: !!once, expires_at: ttlExp() }).select().single();
+  const { data, error } = await sb.from('messages').insert(Object.assign({ chat_id: activeChat.id, sender_id: me.id, kind: 'image', media_url: once ? null : url, body: once ? path : null, expires_at: ttlExp() }, once ? { view_once: true } : {})).select().single();
   if (error && isNetErr(error)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg', once: !!once }); return; }
   if (error) { toast('تعذّر الإرسال: ' + errText(error)); return; }
   appendMsg(data);
@@ -1820,7 +1820,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220l';
+const APP_VERSION = '20261220m';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -2334,7 +2334,7 @@ async function sendQueued(it) {
       const { error: ue } = await sb.storage.from('media').upload(path, it.blob, { contentType: it.type.split(';')[0] });
       if (ue) { if (isNetErr(ue)) return false; await qDel(it.id); return true; }
       const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
-      const { data, error } = await sb.from('messages').insert({ chat_id: it.chat_id, sender_id: me.id, kind: it.kind, media_url: it.once ? null : url, body: it.once ? path : null, view_once: !!it.once }).select().single();
+      const { data, error } = await sb.from('messages').insert(Object.assign({ chat_id: it.chat_id, sender_id: me.id, kind: it.kind, media_url: it.once ? null : url, body: it.once ? path : null }, it.once ? { view_once: true } : {})).select().single();
       if (error) { if (isNetErr(error)) return false; await qDel(it.id); return true; }
       row = data;
     }

@@ -286,6 +286,8 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
 #offBar{position:fixed;top:0;inset-inline:0;z-index:32;background:#f08c1a;color:#fff;padding:8px 12px;font-size:13px;text-align:center;font-weight:700}
 .clock svg{width:12px;height:12px;vertical-align:-2px}
 .m.pending{opacity:.85}
+.locbox iframe{width:240px;height:160px;border:0;border-radius:10px;display:block}
+.locopen{display:block;color:var(--acc);font-weight:700;font-size:13px;margin-top:5px;text-decoration:none}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -505,6 +507,7 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
     <button id="attGallery"><span data-i="image"></span>صورة من المعرض</button>
     <button id="attCamera"><span data-i="cam"></span>التقاط صورة بالكاميرا</button>
     <hr>
+    <button id="attLoc"><span data-i="pin"></span>مشاركة موقعي الحالي</button>
     <button id="attCancel">إلغاء</button>
   </div>
 </div>
@@ -564,6 +567,16 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
 
 <div id="offBar" hidden>لا يوجد اتصال بالإنترنت، ستُرسل رسائلك تلقائياً عند عودة الاتصال</div>
 
+<div class="modal" id="backupModal" hidden>
+  <div class="box">
+    <h3>النسخ الاحتياطي</h3>
+    <p style="color:var(--mut);font-size:14px;margin:0">تحفظ نسخة من كل محادثاتك في ملف على جهازك، أو تشاركه إلى أي تطبيق.</p>
+    <button id="bkTxt" class="btn">نسخة نصية مقروءة</button>
+    <button id="bkJson" class="btn ghost">نسخة كاملة (JSON)</button>
+    <div class="bar"><button class="gray" id="bkClose">إغلاق</button></div>
+  </div>
+</div>
+
 <div id="toast" hidden></div>
 
 <div id="installBanner" hidden>
@@ -591,6 +604,6 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
   </div>
 </div>
 
-<script type="module" src="app.js?v=20261220h"></script>
+<script type="module" src="app.js?v=20261220i"></script>
 </body>
 </html>

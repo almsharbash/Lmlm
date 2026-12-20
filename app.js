@@ -50,6 +50,7 @@ const I = {
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   eye: svg('<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>'),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  backup: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>'),
   arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
   arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -114,7 +115,7 @@ const dayLabel = iso => {
   if (d.toDateString() === y.toDateString()) return 'أمس';
   return d.toLocaleDateString('ar', { day: 'numeric', month: 'long', year: 'numeric' });
 };
-const previewOf = m => !m ? 'ابدأ المحادثة' : (m.sender_id === me?.id ? 'أنت: ' : '') + (m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : (m.body || ''));
+const previewOf = m => !m ? 'ابدأ المحادثة' : (m.sender_id === me?.id ? 'أنت: ' : '') + (m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : m.kind === 'location' ? '📍 موقع' : (m.body || ''));
 const emptyHtml = (icon, t, s) => `<div class="empty2"><div class="big">${icon}</div><b>${esc(t)}</b><span>${esc(s)}</span></div>`;
 
 let me = null, tab = 'chats', activeChat = null;
@@ -274,6 +275,7 @@ function settingsHtml() {
       <button class="srow" data-s="sound">${ic('#f08c1a', I.speaker)}<span class="st">الصوت والرنين</span><small>${soundOn() ? 'مفعّل' : 'مغلق'}</small></button>
       <button class="srow" data-s="fs">${ic('#5b4bd5', I.text)}<span class="st">حجم الخط</span><small>${FS_NAME[fsLevel()]}</small></button>
       <button class="srow" data-s="theme">${ic('#334155', I.moon)}<span class="st">المظهر</span><small>${THEME_NAME[themeLevel()]}</small></button>
+      <button class="srow" data-s="backup">${ic('#0a7f5f', I.backup)}<span class="st">النسخ الاحتياطي للمحادثات</span></button>
       <button class="srow" data-s="starred">${ic('#f5b400', I.star)}<span class="st">الرسائل المميزة</span></button>
       <button class="srow" data-s="pin">${ic('#334155', I.lock)}<span class="st">قفل التطبيق برمز</span><small>${pinSet() ? 'مفعّل' : 'غير مفعّل'}</small></button>
       <button class="srow" data-s="blocked">${ic('#d93025', I.ban)}<span class="st">المحظورون</span></button>
@@ -371,6 +373,7 @@ function runAction(a) {
   else if (a === 'pushdiag') pushDiag();
   else if (a === 'invite') shareApp();
   else if (a === 'starred') { tab = 'starred'; renderList(); }
+  else if (a === 'backup') $('backupModal').hidden = false;
   else if (a === 'pin') openPin();
   else if (a === 'fs') { cycleFs(); renderList(); }
   else if (a === 'theme') { cycleTheme(); renderList(); }
@@ -513,7 +516,7 @@ function appendMsg(m) {
   const sender = (!mine && activeChat?.isGroup) ? `<div class="sname">${esc(membersOf[m.sender_id]?.name || 'عضو')}</div>` : '';
   const media = m.kind === 'voice' && m.media_url
     ? vpMarkup(m)
-    : (m.kind === 'image' && m.media_url ? `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : `<span class="mtxt">${esc(m.body)}</span>`);
+    : (m.kind === 'location' && m.body ? locMarkup(m.body) : (m.kind === 'image' && m.media_url ? `<img class="mimg" src="${esc(m.media_url)}" alt="" loading="lazy">` : `<span class="mtxt">${esc(m.body)}</span>`));
   const rq = m.reply_to ? (msgById.get(m.reply_to) || null) : null;
   const quote = m.reply_to ? `<div class="quote"><b>${esc(rq ? (rq.sender_id === me.id ? 'أنت' : (membersOf[rq.sender_id]?.name || '')) : '')}</b>${esc(rq ? (rq.kind === 'image' ? '📷 صورة' : rq.kind === 'voice' ? '🎙 رسالة صوتية' : (rq.body || '')) : 'رسالة')}</div>` : '';
   const content = quote + sender + media;
@@ -1622,7 +1625,7 @@ function subscribe() {
         renderList();
         if (m.sender_id !== me.id && !viewing && !cmHas('mutes', m.chat_id)) {
           const c = chatList.find(x => x.id === m.chat_id);
-          addNotif('msg', c?.title || 'رسالة جديدة', m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : (m.body || ''), m.chat_id, 'm:' + m.id);
+          addNotif('msg', c?.title || 'رسالة جديدة', m.kind === 'voice' ? '🎙 رسالة صوتية' : m.kind === 'image' ? '📷 صورة' : m.kind === 'location' ? '📍 موقع' : (m.body || ''), m.chat_id, 'm:' + m.id);
         }
       });
     })
@@ -1796,7 +1799,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220h';
+const APP_VERSION = '20261220i';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -2339,6 +2342,122 @@ window.addEventListener('online', () => {
 });
 window.addEventListener('offline', updateOfflineBar);
 updateOfflineBar();
+
+/* ---------- الموقع الحقيقي ---------- */
+function locMarkup(body) {
+  const [lat, lng] = String(body).split(',').map(x => x.trim());
+  const q = `${lat},${lng}`;
+  return `<div class="locbox"><iframe src="https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=16&hl=ar&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>` +
+    `<a class="locopen" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}" target="_blank" rel="noopener">فتح في خرائط Google</a></div>`;
+}
+$('attLoc').onclick = () => { $('attachSheet').hidden = true; shareLocation(); };
+function shareLocation() {
+  if (!activeChat) return;
+  if (!navigator.geolocation) { toast('تحديد الموقع غير متاح على هذا الجهاز'); return; }
+  toast('جارٍ تحديد موقعك...');
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const body = `${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`;
+    const { data, error } = await sb.from('messages').insert({ chat_id: activeChat.id, sender_id: me.id, kind: 'location', body }).select().single();
+    if (error) { toast(isNetErr(error) ? 'مشاركة الموقع تحتاج اتصالاً بالإنترنت' : 'تعذّر الإرسال: ' + errText(error)); return; }
+    appendMsg(data);
+    scrollDown();
+    updateTicks();
+    await loadChats();
+    renderList();
+    pushTo({ type: 'msg', chat_id: activeChat.id, title: me.name, body: '📍 موقع' });
+  }, err => {
+    toast(err.code === 1 ? 'اسمح للتطبيق بالوصول إلى الموقع من إعدادات الهاتف' : 'تعذّر تحديد الموقع، جرّب في مكان مفتوح');
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+}
+
+/* ---------- النسخ الاحتياطي ---------- */
+async function fetchAllMessages(ids) {
+  const out = [];
+  const page = 1000;
+  for (let from = 0; ; from += page) {
+    const { data, error } = await sb.from('messages')
+      .select('chat_id, sender_id, kind, body, media_url, created_at')
+      .in('chat_id', ids).order('created_at', { ascending: true })
+      .range(from, from + page - 1);
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < page) break;
+  }
+  return out;
+}
+function backupLine(m) {
+  if (m.kind === 'voice') return `[رسالة صوتية] ${m.media_url || ''}`;
+  if (m.kind === 'image') return `[صورة] ${m.media_url || ''}`;
+  if (m.kind === 'location') return `[موقع] https://www.google.com/maps/search/?api=1&query=${m.body}`;
+  return m.body || '';
+}
+async function buildBackupData() {
+  const ids = chatList.map(c => c.id);
+  if (!ids.length) throw new Error('لا توجد محادثات لنسخها');
+  const { data: mem } = await sb.from('chat_members').select('chat_id, user:profiles!user_id(id, name)').in('chat_id', ids);
+  const names = {};
+  (mem || []).forEach(x => { if (x.user) names[x.user.id] = x.user.name; });
+  const msgs = await fetchAllMessages(ids);
+  const byChat = {};
+  msgs.forEach(m => { (byChat[m.chat_id] = byChat[m.chat_id] || []).push(m); });
+  return { names, byChat };
+}
+const senderName = (m, names) => (m.sender_id === me.id ? 'أنا' : (names[m.sender_id] || 'عضو'));
+function backupText({ names, byChat }) {
+  const out = [`نسخة احتياطية من LMLM - ${new Date().toLocaleString('ar')}`, ''];
+  chatList.forEach(c => {
+    const list = byChat[c.id] || [];
+    out.push('==================================================', `${c.title} (${list.length} رسالة)`, '==================================================');
+    list.forEach(m => out.push(`[${new Date(m.created_at).toLocaleString('ar')}] ${senderName(m, names)}: ${backupLine(m)}`));
+    out.push('');
+  });
+  return out.join('\n');
+}
+function backupJson({ names, byChat }) {
+  return {
+    app: 'LMLM',
+    exported_at: new Date().toISOString(),
+    owner: { id: me.id, name: me.name, code: me.code },
+    chats: chatList.map(c => ({
+      id: c.id,
+      title: c.title,
+      kind: c.isGroup ? 'group' : 'direct',
+      messages: (byChat[c.id] || []).map(m => ({ time: m.created_at, from: senderName(m, names), kind: m.kind, body: m.body, media_url: m.media_url })),
+    })),
+  };
+}
+async function saveFile(name, type, content) {
+  const file = new File([content], name, { type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+async function runBackup(kind) {
+  if (!once('backup', 5000)) return;
+  $('backupModal').hidden = true;
+  toast('جارٍ تجهيز النسخة الاحتياطية...');
+  try {
+    const data = await buildBackupData();
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (kind === 'txt') await saveFile(`LMLM-backup-${stamp}.txt`, 'text/plain;charset=utf-8', backupText(data));
+    else await saveFile(`LMLM-backup-${stamp}.json`, 'application/json', JSON.stringify(backupJson(data), null, 2));
+    toast('تم تجهيز النسخة الاحتياطية');
+  } catch (e) {
+    toast('تعذّر إنشاء النسخة: ' + errText(e));
+  }
+}
+$('bkTxt').onclick = () => runBackup('txt');
+$('bkJson').onclick = () => runBackup('json');
+$('bkClose').onclick = () => { $('backupModal').hidden = true; };
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */
 function updateSendBtn() {

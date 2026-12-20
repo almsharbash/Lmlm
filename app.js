@@ -1822,7 +1822,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220p';
+const APP_VERSION = '20261220q';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);

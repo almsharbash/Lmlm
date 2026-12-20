@@ -76,10 +76,16 @@ function ask(text) {
   });
 }
 function openAbout() {
-  $('infoBody').innerHTML = `${avatarHtml('L', '', 'big')}<b style="font-size:19px">LMLM</b>
-    <div class="info-line">تطبيق مراسلة آمن وبسيط</div><div class="info-line">الإصدار 1.0</div>`;
+  $('infoBody').innerHTML = `${avatarHtml('L', '', 'big')}
+    <b style="font-size:19px">LMLM</b>
+    <div class="info-line">تطبيق مراسلة آمن للعائلة والأصدقاء</div>
+    <div class="info-line">الإصدار ${APP_VERSION}</div>
+    <div class="info-line" style="text-align:center">منصة <a href="https://almsharbash.github.io/gogo1982/" target="_blank" rel="noopener" style="color:var(--acc);font-weight:700;margin-inline-start:4px">كلمات</a></div>
+    <div class="info-line" style="text-align:center"><a href="mailto:kalimat2026go@gmail.com" style="color:var(--acc);font-weight:700">Yasser-Alhussen</a></div>
+    <button class="btn" id="abShare" style="margin-top:10px">مشاركة التطبيق</button>`;
   $('infoModal').hidden = false;
 }
+
 const actionRow = (act, icon, title, color) => `
   <div class="row" data-act="${act}">
     <span class="ic" style="background:${color}">${icon}</span>
@@ -424,6 +430,7 @@ async function openChat(id, title, photo, info = {}) {
   clearReply();
   openTyping(id);
   updatePresence();
+  applyWall(id);
   seen.clear();
   msgById.clear();
   lastDay = '';
@@ -733,6 +740,8 @@ $('infoBody').onclick = e => {
   if (e.target.closest('#gLeaveBtn')) leaveGroup();
   if (e.target.closest('#blkBtn')) toggleBlock(activeChat?.info?.id);
   if (e.target.closest('#rptBtn')) reportUser(activeChat?.info?.id);
+  if (e.target.closest('#addCt')) addContactReq(activeChat?.info?.id);
+  if (e.target.closest('#abShare')) shareApp();
 };
 
 function openGroup(mode = 'new', chatId = null) {
@@ -1027,6 +1036,7 @@ async function reportUser(uid) {
 function renderDirectInfo() {
   const i = activeChat.info || {};
   const blocked = !!i.id && blockedIds.has(i.id);
+  const isContact = contactList.some(c => c.id === i.id);
   $('infoBody').innerHTML = `
     ${avatarHtml(activeChat.title, activeChat.photo, 'big')}
     <b style="font-size:19px">${esc(activeChat.title)}</b>
@@ -1035,6 +1045,7 @@ function renderDirectInfo() {
     ${i.city ? `<div class="info-line">${I.pin} ${esc(i.city)}</div>` : ''}
     ${i.link ? `<div class="info-line">${I.link} ${esc(i.link)}</div>` : ''}
     <button class="btn ghost" id="blkBtn" style="margin-top:10px">${blocked ? 'إلغاء الحظر' : 'حظر هذا المستخدم'}</button>
+    ${isContact ? '' : '<button class="btn ghost" id="addCt" style="margin-top:6px">إضافة إلى جهات الاتصال</button>'}
     <button class="btn ghost" id="rptBtn" style="color:#d93025;margin-top:6px">إبلاغ عن المستخدم</button>`;
   $('infoModal').hidden = false;
 }
@@ -1465,7 +1476,8 @@ $('btnFind').onclick = async () => {
   if (u.id === me.id) { out.textContent = 'هذا رقمك أنت'; return; }
   out.innerHTML = `<div class="row" style="padding:6px 0">${avatarHtml(u.name, u.photo)}
     <div class="info"><div class="nm">${esc(u.name)}</div><div class="pv">#${esc(u.code)}</div></div>
-    <button class="mini" id="sendReq">طلب صداقة</button></div>`;
+    <button class="mini" id="msgUser">مراسلة</button> <button class="mini gray" id="sendReq">طلب صداقة</button></div>`;
+  $('msgUser').onclick = () => { $('findModal').hidden = true; openDirect(u.id, u.name, u.photo); };
   $('sendReq').onclick = async () => {
     if (!once('req:' + u.id)) return;
     const { error: e2 } = await sb.from('friend_requests').insert({ from_id: me.id, to_id: u.id });
@@ -1700,7 +1712,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220a';
+const APP_VERSION = '20261220b';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -1746,6 +1758,53 @@ function startJobs() {
       loadChats().then(() => { renderList(); updatePresence(); });
     }
   });
+}
+
+/* ---------- خلفية المحادثة ---------- */
+const wallKey = id => 'wall:' + me.id + ':' + id;
+function applyWall(id) {
+  const w = id ? localStorage.getItem(wallKey(id)) : null;
+  $('msgs').style.backgroundImage = w ? `url("${w}")` : '';
+}
+function blobToDataUrl(blob) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(fr.result);
+    fr.onerror = rej;
+    fr.readAsDataURL(blob);
+  });
+}
+$('csWall').onclick = () => { $('chatSheet').hidden = true; $('wallInput').click(); };
+$('csWallReset').onclick = () => {
+  $('chatSheet').hidden = true;
+  if (!activeChat) return;
+  localStorage.removeItem(wallKey(activeChat.id));
+  applyWall(activeChat.id);
+  toast('تمت إعادة الخلفية الافتراضية');
+};
+$('wallInput').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f || !activeChat) return;
+  try {
+    const blob = (await shrink(f, 900)) || f;
+    const url = await blobToDataUrl(blob);
+    localStorage.setItem(wallKey(activeChat.id), url);
+    applyWall(activeChat.id);
+    toast('تم تعيين خلفية المحادثة');
+  } catch {
+    toast('تعذّر حفظ الخلفية، جرّب صورة أصغر');
+  }
+};
+
+/* ---------- إضافة إلى جهات الاتصال ---------- */
+async function addContactReq(uid) {
+  if (!uid || !once('addct:' + uid, 3000)) return;
+  const { error } = await sb.from('friend_requests').insert({ from_id: me.id, to_id: uid });
+  if (error) { toast('تعذّر إرسال الطلب: ' + errText(error)); return; }
+  pushTo({ type: 'req', to_id: uid });
+  $('infoModal').hidden = true;
+  toast('تم إرسال طلب الإضافة إلى جهات الاتصال');
 }
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */

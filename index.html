@@ -35,7 +35,7 @@ svg{width:24px;height:24px;flex:none}
 /* ---------- الهيكل ---------- */
 .wrap{display:flex;position:fixed;inset:0;width:100%;height:var(--vh,100dvh);overflow:hidden}
 .side{width:380px;max-width:100%;background:#fff;display:flex;flex-direction:column;position:relative;border-inline-end:1px solid var(--line);min-height:0}
-.main{flex:1;display:flex;flex-direction:column;background:#e9eef5;min-width:0;min-height:0;max-width:100%;overflow:hidden}
+.main{flex:1;display:flex;flex-direction:column;background:url('chat-bg.jpg') center / cover no-repeat,#e9eef5;min-width:0;min-height:0;max-width:100%;overflow:hidden}
 
 /* الشريط العلوي */
 .topbar{background:var(--hd);color:#fff;height:58px;display:flex;align-items:center;gap:2px;padding:0 8px;flex:none;position:relative}
@@ -264,6 +264,7 @@ html.dark .vspd{background:#223040;color:#e6edf5}
 #updBanner{position:fixed;top:0;inset-inline:0;z-index:31;background:var(--acc);color:#fff;display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:14px;box-shadow:0 2px 8px #0004}
 #updBanner span{flex:1}
 #updBanner button{background:#fff;color:var(--acc);border-radius:14px;padding:6px 12px;font-weight:700}
+.recwave{display:flex}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -429,6 +430,8 @@ html.dark .vspd{background:#223040;color:#e6edf5}
   <div class="sheet">
     <button id="csInfo"><span data-i="info"></span>معلومات الجهة</button>
     <button id="csSearch"><span data-i="search"></span>بحث في المحادثة</button>
+    <button id="csWall"><span data-i="image"></span>خلفية المحادثة</button>
+    <button id="csWallReset"><span data-i="close"></span>الخلفية الافتراضية</button>
     <hr>
     <button id="csCancel">إلغاء</button>
   </div>
@@ -445,6 +448,7 @@ html.dark .vspd{background:#223040;color:#e6edf5}
 
 <div id="lightbox" hidden><img id="lbImg" alt=""></div>
 <input type="file" id="imgInput" accept="image/*" hidden>
+<input type="file" id="wallInput" accept="image/*" hidden>
 <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
 
 <div class="modal" id="fwdModal" hidden>

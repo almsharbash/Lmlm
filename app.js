@@ -905,18 +905,18 @@ async function shrink(file, max = 1280) {
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   return new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
 }
-async function sendImage(file, once = false) {
+async function sendImage(file, viewOnce = false) {
   if (!activeChat || !file || !once('img', 1500)) return;
   let blob = file;
   try { blob = (await shrink(file)) || file; } catch {}
   const ext = blob.type === 'image/png' ? 'png' : 'jpg';
   const path = `${me.id}/img-${Date.now()}.${ext}`;
   const { error: ue } = await sb.storage.from('media').upload(path, blob, { contentType: blob.type || 'image/jpeg' });
-  if (ue && isNetErr(ue)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg', once: !!once }); return; }
+  if (ue && isNetErr(ue)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg', once: !!viewOnce }); return; }
   if (ue) { toast('تعذّر رفع الصورة: ' + errText(ue)); return; }
   const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
-  const { data, error } = await sb.from('messages').insert(Object.assign({ chat_id: activeChat.id, sender_id: me.id, kind: 'image', media_url: once ? null : url, body: once ? path : null, expires_at: ttlExp() }, once ? { view_once: true } : {})).select().single();
-  if (error && isNetErr(error)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg', once: !!once }); return; }
+  const { data, error } = await sb.from('messages').insert(Object.assign({ chat_id: activeChat.id, sender_id: me.id, kind: 'image', media_url: viewOnce ? null : url, body: viewOnce ? path : null, expires_at: ttlExp() }, viewOnce ? { view_once: true } : {})).select().single();
+  if (error && isNetErr(error)) { await enqueue({ kind: 'image', chat_id: activeChat.id, blob, type: blob.type || 'image/jpeg', once: !!viewOnce }); return; }
   if (error) { toast('تعذّر الإرسال: ' + errText(error)); return; }
   appendMsg(data);
   scrollDown();
@@ -1820,7 +1820,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220m';
+const APP_VERSION = '20261220n';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);

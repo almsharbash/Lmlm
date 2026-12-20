@@ -272,6 +272,17 @@ html.dark .vspd{background:#223040;color:#e6edf5}
 .lockbox input{width:100%;padding:13px;border:1px solid #d6dde8;border-radius:14px;font-size:20px;text-align:center;letter-spacing:8px}
 .lockbox button{width:100%;background:var(--hd);color:#fff;border-radius:14px;padding:12px;font-weight:700}
 html.dark .lockbox{background:#17212b;color:#e6edf5}
+.ring{display:inline-flex;border-radius:50%;padding:3px;border:3px solid #1faa59;flex:none}
+.ring.seen{border-color:#b9c6da}
+#statusView{position:fixed;inset:0;z-index:55;background:#000;color:#fff;overflow:hidden}
+#statusView img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#svText{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:34px;font-size:26px;font-weight:700;text-align:center;white-space:pre-wrap;line-height:1.6}
+.svprog{position:absolute;top:10px;inset-inline:10px;height:3px;background:#ffffff55;border-radius:2px;z-index:4}
+#svBar{display:block;height:100%;width:0;background:#fff;border-radius:2px}
+.svhead{position:absolute;top:22px;inset-inline:10px;display:flex;align-items:center;justify-content:space-between;z-index:4}
+.svhead b{font-size:16px;display:block}
+.svhead small{opacity:.8}
+.svzone{position:absolute;inset:0;z-index:3}
 @media (max-width:760px){
   .side{width:100%}
   .main{display:none}
@@ -514,6 +525,27 @@ html.dark .lockbox{background:#17212b;color:#e6edf5}
     <h3>رمز قفل التطبيق</h3>
     <input id="pinNew" type="password" inputmode="numeric" maxlength="6" placeholder="من 4 إلى 6 أرقام">
     <div class="bar"><button class="gray" id="pinCancel">إلغاء</button><button id="pinSave">حفظ</button></div>
+  </div>
+</div>
+
+<div id="statusView" hidden>
+  <div class="svprog"><i id="svBar"></i></div>
+  <div class="svhead">
+    <div><b id="svName"></b><small id="svTime"></small></div>
+    <button type="button" id="svClose" class="ib" style="color:#fff"><span data-i="close"></span></button>
+  </div>
+  <img id="svImg" alt="">
+  <div id="svText" hidden></div>
+  <div class="svzone" id="svZone"></div>
+</div>
+
+<div class="modal" id="statusModal" hidden>
+  <div class="box">
+    <h3>حالة جديدة</h3>
+    <textarea id="stText" rows="4" placeholder="اكتب حالتك..." style="width:100%;padding:12px;border:0;border-radius:12px;font:inherit;font-size:18px;color:#fff;background:#0a2a66;resize:none;text-align:center"></textarea>
+    <div id="stColors" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"></div>
+    <div class="bar"><button class="gray" id="stCancel">إلغاء</button><button id="stPhoto">صورة</button><button id="stPost">نشر</button></div>
+    <input type="file" id="stInput" accept="image/*" hidden>
   </div>
 </div>
 

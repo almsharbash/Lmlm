@@ -46,6 +46,8 @@ const I = {
   share: svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'),
   star: svg('<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>'),
   lock: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+  status: svg('<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="4"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
   arrowIn: svg('<path d="M17 7 7 17"/><path d="M7 8v9h9"/>'),
   arrowOut: svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -192,7 +194,7 @@ function showAuth() { $('auth').hidden = false; $('app').hidden = true; }
 
 /* ---------- تحميل البيانات ---------- */
 async function refresh() {
-  await Promise.all([loadChats(), loadContacts(), loadRequests(), loadCallLog(), loadBlocks()]);
+  await Promise.all([loadChats(), loadContacts(), loadRequests(), loadCallLog(), loadBlocks(), loadStatuses()]);
   renderList();
 }
 
@@ -312,7 +314,7 @@ function renderList() {
     html = blockedProfiles.map(u => `<div class="row">${avatarHtml(u.name, u.photo)}<div class="info"><div class="nm">${esc(u.name)}</div><div class="pv">#${esc(u.code)}</div></div><button class="mini" data-unblock="${u.id}">إلغاء الحظر</button></div>`).join('')
       || emptyHtml(I.ban, 'لا يوجد مستخدمون محظورون', '');
   } else if (tab === 'contacts') {
-    html = actionRow('find', I.userPlus, 'إضافة صديق', '#1faa59') + actionRow('group', I.users, 'مجموعة جديدة', '#0a7f5f') + actionRow('req', I.userPlus, 'طلبات الصداقة', '#7c5cd6') + contactList.filter(c => !q || c.name.toLowerCase().includes(q)).map(c => `
+    html = statusRowHtml() + actionRow('find', I.userPlus, 'إضافة صديق', '#1faa59') + actionRow('group', I.users, 'مجموعة جديدة', '#0a7f5f') + actionRow('req', I.userPlus, 'طلبات الصداقة', '#7c5cd6') + contactList.filter(c => !q || c.name.toLowerCase().includes(q)).map(c => `
       <div class="row" data-direct="${c.id}" data-name="${esc(c.name)}" data-photo="${esc(c.photo || '')}">
         ${avatarHtml(c.name, c.photo)}
         <div class="info"><div class="nm">${esc(c.name)}</div><div class="pv">#${esc(c.code)}</div></div>
@@ -377,6 +379,9 @@ $('list').onclick = async e => {
   const ub = e.target.closest('[data-unblock]');
   if (ub) { await toggleBlock(ub.dataset.unblock); return; }
   if (e.target.closest('[data-newcall]')) { tab = 'contacts'; renderList(); return; }
+  if (e.target.closest('[data-st-post]')) { openStatusPost(); return; }
+  const sv = e.target.closest('[data-st-view]');
+  if (sv) { openStatusView(sv.dataset.stView); return; }
   const act = e.target.closest('[data-act]');
   if (act) {
     if (act.dataset.act === 'find') openFind();
@@ -1753,7 +1758,7 @@ async function shareApp() {
 }
 
 /* ---------- آخر ظهور ---------- */
-const APP_VERSION = '20261220c';
+const APP_VERSION = '20261220d';
 function presenceText(info) {
   if (!info || !info.last_seen) return 'اضغط لعرض المعلومات';
   const t = Date.parse(info.last_seen);
@@ -1948,6 +1953,149 @@ $('pinSave').onclick = async () => {
   $('pinModal').hidden = true;
   toast('تم تفعيل قفل التطبيق');
   renderList();
+};
+
+/* ---------- الحالة (Status) ---------- */
+let statusGroups = [];
+const seenKey = () => 'stseen:' + me.id;
+const statusSeen = () => { try { return JSON.parse(localStorage.getItem(seenKey()) || '[]'); } catch { return []; } };
+function markSeen(id) {
+  const a = statusSeen();
+  if (!a.includes(id)) a.push(id);
+  localStorage.setItem(seenKey(), JSON.stringify(a.slice(-500)));
+}
+async function loadStatuses() {
+  const { data, error } = await sb.from('statuses')
+    .select('id, user_id, kind, body, media_url, bg, created_at, author:profiles!user_id(id, name, photo)')
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: true });
+  if (error) return;
+  const map = new Map();
+  (data || []).forEach(s => {
+    if (s.user_id !== me.id && blockedIds.has(s.user_id)) return;
+    if (!map.has(s.user_id)) map.set(s.user_id, { uid: s.user_id, name: s.author?.name || '', photo: s.author?.photo || null, items: [] });
+    map.get(s.user_id).items.push(s);
+  });
+  statusGroups = [...map.values()].sort((a, b) => (a.uid === me.id ? -1 : b.uid === me.id ? 1 : 0));
+}
+function statusRowHtml() {
+  const mine = statusGroups.find(g => g.uid === me.id);
+  const postRow = `<div class="row" data-st-post="1">${avatarHtml(me.name, me.photo)}
+    <div class="info"><div class="nm">حالتي</div><div class="pv">${mine ? 'اضغط لإضافة حالة جديدة' : 'اضغط لنشر حالة تبقى 24 ساعة'}</div></div>
+    <span class="ic" style="background:#1faa59">${I.plus}</span></div>`;
+  const viewMine = mine ? `<div class="row" data-st-view="${me.id}"><span class="ring seen">${avatarHtml(me.name, me.photo)}</span>
+    <div class="info"><div class="nm">عرض حالتي</div><div class="pv">${mine.items.length} حالة</div></div></div>` : '';
+  const seen = statusSeen();
+  const others = statusGroups.filter(g => g.uid !== me.id).map(g => {
+    const unseen = g.items.some(i => !seen.includes(i.id));
+    const last = g.items[g.items.length - 1];
+    return `<div class="row" data-st-view="${g.uid}"><span class="ring ${unseen ? '' : 'seen'}">${avatarHtml(g.name, g.photo)}</span>
+      <div class="info"><div class="nm">${esc(g.name)}</div><div class="pv">${dayLabel(last.created_at)} ${timeOf(last.created_at)}</div></div></div>`;
+  }).join('');
+  return postRow + viewMine + others + '<div class="sect">جهات الاتصال</div>';
+}
+
+/* عرض الحالات */
+let svList = [], svIdx = 0, svTimer = null, svName = '';
+function openStatusView(uid) {
+  const g = statusGroups.find(x => x.uid === uid);
+  if (!g || !g.items.length) { toast('لا توجد حالات حالياً'); return; }
+  svList = g.items;
+  svName = g.uid === me.id ? 'حالتي' : g.name;
+  svIdx = 0;
+  $('statusView').hidden = false;
+  showSv();
+}
+function showSv() {
+  clearTimeout(svTimer);
+  const s = svList[svIdx];
+  if (!s) { closeSv(); return; }
+  markSeen(s.id);
+  $('svName').textContent = svName;
+  $('svTime').textContent = dayLabel(s.created_at) + ' ' + timeOf(s.created_at);
+  if (s.kind === 'image' && s.media_url) {
+    $('svImg').src = s.media_url;
+    $('svImg').hidden = false;
+    $('svText').hidden = !s.body;
+    $('svText').textContent = s.body || '';
+    $('svText').style.background = 'rgba(0,0,0,.35)';
+    $('statusView').style.background = '#000';
+  } else {
+    $('svImg').hidden = true;
+    $('svText').hidden = false;
+    $('svText').textContent = s.body || '';
+    $('svText').style.background = '';
+    $('statusView').style.background = s.bg || '#0a2a66';
+  }
+  const bar = $('svBar');
+  bar.style.transition = 'none';
+  bar.style.width = '0';
+  void bar.offsetWidth;
+  bar.style.transition = 'width 5s linear';
+  bar.style.width = '100%';
+  svTimer = setTimeout(svNext, 5000);
+}
+function svNext() { svIdx++; showSv(); }
+function svPrev() { svIdx = Math.max(0, svIdx - 1); showSv(); }
+function closeSv() {
+  clearTimeout(svTimer);
+  $('statusView').hidden = true;
+  $('svImg').src = '';
+  renderList();
+}
+$('svZone').onclick = e => { if (e.clientX < window.innerWidth / 2) svNext(); else svPrev(); };
+$('svClose').onclick = closeSv;
+
+/* نشر الحالة */
+const ST_COLORS = ['#0a2a66', '#1faa59', '#7c5cd6', '#e0453a', '#f08c1a', '#0a7f5f', '#334155', '#be185d'];
+let stBg = ST_COLORS[0];
+function openStatusPost() {
+  stBg = ST_COLORS[0];
+  $('stText').value = '';
+  $('stText').style.background = stBg;
+  $('stColors').innerHTML = ST_COLORS.map(c => `<button type="button" data-col="${c}" style="width:32px;height:32px;border-radius:50%;background:${c};border:${c === stBg ? '3px solid #111' : '2px solid #fff'}"></button>`).join('');
+  $('statusModal').hidden = false;
+}
+$('stColors').onclick = e => {
+  const b = e.target.closest('[data-col]');
+  if (!b) return;
+  stBg = b.dataset.col;
+  $('stText').style.background = stBg;
+  [...$('stColors').children].forEach(x => { x.style.border = x.dataset.col === stBg ? '3px solid #111' : '2px solid #fff'; });
+};
+$('stCancel').onclick = () => { $('statusModal').hidden = true; };
+$('stPost').onclick = async () => {
+  const body = $('stText').value.trim();
+  if (!body) { toast('اكتب نص الحالة أولاً'); return; }
+  if (!once('st-post', 2000)) return;
+  const { error } = await sb.from('statuses').insert({ user_id: me.id, kind: 'text', body: body.slice(0, 500), bg: stBg });
+  if (error) { toast('تعذّر النشر: ' + errText(error)); return; }
+  $('statusModal').hidden = true;
+  toast('تم نشر حالتك');
+  await loadStatuses();
+  renderList();
+};
+$('stPhoto').onclick = () => $('stInput').click();
+$('stInput').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f || !once('st-img', 2000)) return;
+  try {
+    const blob = (await shrink(f, 1080)) || f;
+    const path = `${me.id}/status-${Date.now()}.jpg`;
+    const { error: ue } = await sb.storage.from('media').upload(path, blob, { contentType: blob.type || 'image/jpeg' });
+    if (ue) { toast('تعذّر رفع الصورة: ' + errText(ue)); return; }
+    const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+    const caption = $('stText').value.trim().slice(0, 500) || null;
+    const { error } = await sb.from('statuses').insert({ user_id: me.id, kind: 'image', media_url: url, body: caption, bg: stBg });
+    if (error) { toast('تعذّر النشر: ' + errText(error)); return; }
+    $('statusModal').hidden = true;
+    toast('تم نشر حالتك');
+    await loadStatuses();
+    renderList();
+  } catch {
+    toast('تعذّر تجهيز الصورة');
+  }
 };
 
 /* ---------- زر واحد للتسجيل والإرسال ---------- */
